@@ -12,6 +12,8 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
 
@@ -36,7 +38,21 @@ class FormTemplateForm
                                 ])->schema([
                                     Select::make('branch_id')
                                         ->label('Select Branch')
-                                        ->relationship('branch', 'name')
+                                        // ->relationship('branch', 'name')
+                                        ->relationship(
+                                                name: 'branch',
+                                                titleAttribute: 'name',
+                                                modifyQueryUsing: function (Builder $query): Builder {
+                                                    $authUser = Auth::user();
+
+                                                    if (! $authUser?->hasAnyRole(['admin', 'super_admin'])) {
+                                                        return $query->whereKey([]);
+                                                    }
+                                                    return $query->where('user_id', $authUser->id);
+                                                },
+                                            )
+
+
                                         ->searchable()
                                         ->preload()
                                         ->live()

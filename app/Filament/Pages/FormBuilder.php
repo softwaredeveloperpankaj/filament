@@ -253,6 +253,33 @@ class FormBuilder extends Page
     {
         $field = FormField::findOrFail($this->editingFieldId);
 
+        $rawFieldKey = trim((string) ($this->editingFieldData['field_key'] ?? ''));
+        $fieldKey = Str::slug($rawFieldKey, '_');
+
+        if ($fieldKey === '') {
+            Notification::make()
+                ->title('Invalid field key')
+                ->body('Field key is required and must contain letters or numbers.')
+                ->danger()
+                ->send();
+            return;
+        }
+
+        $sectionIds = $this->workingVersion?->sections()->pluck('id') ?? collect();
+        $duplicate = FormField::whereIn('form_section_id', $sectionIds)
+            ->where('field_key', $fieldKey)
+            ->whereKeyNot($field->id)
+            ->exists();
+
+        if ($duplicate) {
+            Notification::make()
+                ->title('Field key already exists')
+                ->body("The field key '{$fieldKey}' is already used in this form. Choose a unique field key.")
+                ->danger()
+                ->send();
+            return;
+        }
+
         $rules = !empty($this->editingFieldData['validation_rules_input'])
             ? explode('|', $this->editingFieldData['validation_rules_input'])
             : null;
@@ -269,17 +296,26 @@ class FormBuilder extends Page
             ? $this->editingFieldData['option_layout']
             : null;
 
-        $field->update([
-            'label'                 => $this->editingFieldData['label'],
-            'field_key'             => $this->editingFieldData['field_key'],
-            'is_required'           => $this->editingFieldData['is_required'] ?? false,
-            'placeholder'           => $this->editingFieldData['placeholder'],
-            'help_text'             => $this->editingFieldData['help_text'],
-            'option_layout'         => $option_layout,
-            'validation_rules'      => $rules,
-            'visibility_conditions' => $visibility,
-            'settings'              => $settings,
-        ]);
+        try {
+            $field->update([
+                'label'                 => $this->editingFieldData['label'],
+                'field_key'             => $fieldKey,
+                'is_required'           => $this->editingFieldData['is_required'] ?? false,
+                'placeholder'           => $this->editingFieldData['placeholder'],
+                'help_text'             => $this->editingFieldData['help_text'],
+                'option_layout'         => $option_layout,
+                'validation_rules'      => $rules,
+                'visibility_conditions' => $visibility,
+                'settings'              => $settings,
+            ]);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            Notification::make()
+                ->title('Field key already exists')
+                ->body("The field key '{$fieldKey}' is already used. Choose a unique field key.")
+                ->danger()
+                ->send();
+            return;
+        }
 
         $this->editingFieldId = null;
         $this->editingFieldData = [];

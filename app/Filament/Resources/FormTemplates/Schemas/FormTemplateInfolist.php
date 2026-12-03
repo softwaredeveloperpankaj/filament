@@ -105,19 +105,20 @@ class FormTemplateInfolist
                                     'sm' => 2,
                                     'lg' => 3,
                                 ])->schema([
-                                    TextEntry::make('form_layout')
-                                        ->label('Print Layout')
-                                        ->badge()
-                                        ->color('info')
-                                        ->icon('heroicon-o-printer')
-                                        ->placeholder('-'),
+                                    // TextEntry::make('form_layout')
+                                    //     ->label('Print Layout')
+                                    //     ->badge()
+                                    //     ->color('info')
+                                    //     ->icon('heroicon-o-printer')
+                                    //     ->placeholder('-'),
 
                                     Actions::make([
                                         Action::make('view_print_layout')
-                                            ->label('View Print Layout')
+                                            ->label(fn ($record): string => $record->form_layout)
                                             ->icon('heroicon-o-printer')
                                             ->color('info')
                                             ->button()
+                                            ->size('sm')
                                             ->url(fn ($record) => route('students.print-layout.blank', ['form_template' => $record->id]))
                                             ->openUrlInNewTab(),
                                         ])
