@@ -14,6 +14,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
 
 class StudentForm
 {
@@ -28,7 +29,17 @@ class StudentForm
                     ->schema([
                         Select::make('branch_id')
                             ->label('Branch')
-                            ->options(Branch::pluck('name', 'id'))
+                            ->options(function () {
+                                $user = Auth::user();
+
+                                if ($user?->hasRole('super_admin')) {
+                                    return Branch::pluck('name', 'id');
+                                }
+
+                                return $user
+                                    ? Branch::where('user_id', $user->id)->pluck('name', 'id')
+                                    : [];
+                            })
                             ->required()
                             ->live()
                             ->afterStateUpdated(function ($set) {

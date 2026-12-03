@@ -8,6 +8,7 @@ use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
@@ -77,7 +78,7 @@ class CreateUser extends CreateRecord
                 $data['employee_id'] = User::generateEmployeeId($primaryRole->name, $branchId);
                 $data['branch_id']   = $branchId;
             }
-
+            $data['created_by'] = Auth::id();
             $user = User::create($data);
             if (! empty($roles)) {
                 $user->syncRoles($roles);

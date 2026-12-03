@@ -7,6 +7,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class SubjectForm
 {
@@ -24,7 +26,20 @@ class SubjectForm
                         ])->schema([
                             Select::make('branch_id')
                                 ->label('Select Branch')
-                                ->relationship('branch', 'name')
+                                // ->relationship('branch', 'name')
+                                ->relationship(
+                                        name: 'branch',
+                                        titleAttribute: 'name',
+                                        modifyQueryUsing: function (Builder $query): Builder {
+                                            $authUser = Auth::user();
+
+                                            if (! $authUser?->hasAnyRole(['admin', 'super_admin'])) {
+                                                return $query->whereKey([]);
+                                            }
+                                            return $query->where('user_id', $authUser->id);
+                                        },
+                                    )
+
                                 ->searchable()
                                 ->preload()
                                 ->required()

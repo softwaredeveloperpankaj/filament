@@ -15,6 +15,8 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class BranchResource extends Resource
 {
@@ -58,6 +60,17 @@ class BranchResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        return static::getModel()::count();
-    }    
+        return (string) static::getEloquentQuery()->count();
+    }
+    
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+    
+        if (Auth::user()?->hasRole('super_admin')) {
+            return $query;
+        }
+    
+        return $query->where('user_id', Auth::id());
+    }
 }

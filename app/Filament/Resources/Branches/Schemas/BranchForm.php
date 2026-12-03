@@ -9,6 +9,8 @@ use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class BranchForm
 {
@@ -20,8 +22,53 @@ class BranchForm
                     ->description('Configure the school, administrator, and branch identity.')
                     ->icon('heroicon-o-building-storefront')
                     ->schema([Grid::make(['default' => 1, 'sm' => 2])->schema([
-                        Select::make('school_id')->relationship('school', 'name')->searchable()->preload()->required()->placeholder('Select a school'),
-                        Select::make('user_id')->label('User')->relationship(name: 'user', titleAttribute: 'name', modifyQueryUsing: fn ($query) => $query->whereHas('roles', fn ($q) => $q->where('name', 'admin')))->searchable()->preload()->placeholder('Select a user')->required(),
+                        Select::make('school_id')
+                            // ->relationship('school', 'name')
+                            ->relationship(
+                                    name: 'school',
+                                    titleAttribute: 'name',
+                                    modifyQueryUsing: function (Builder $query): Builder {
+                                        $authUser = Auth::user();
+
+                                        if (! $authUser?->hasAnyRole(['admin', 'super_admin'])) {
+                                            return $query->whereKey([]);
+                                        }
+
+                                        // Replace 'user_id' with 'created_by' if your schools table uses that column
+                                        return $query->where('user_id', $authUser->id);
+                                    },
+                                )
+                            ->searchable()
+                            ->preload()
+                            ->required()
+                            ->placeholder('Select a school'),
+                        Select::make('user_id')
+                            ->label('User')
+                            ->relationship(
+                                name: 'user',
+                                titleAttribute: 'name',
+                                // modifyQueryUsing: fn ($query) => $query->whereHas('roles', fn ($q) => $q->where('name', 'admin'))
+                                modifyQueryUsing: function (Builder $query): Builder {
+                                        $authUser = Auth::user();
+
+                                        $query->role('admin');
+
+                                        if ($authUser?->hasRole('super_admin')) {
+                                            return $query;
+                                        }
+
+                                        if ($authUser?->hasRole('admin')) {
+                                            return $query->where('id', $authUser->id);
+                                        }
+
+                                        // Fallback if neither super_admin nor admin
+                                        return $query->whereKey([]);
+                                    },
+                            )                            
+                            ->searchable()
+                            ->preload()
+                            ->placeholder('Select a user')
+                            ->required(),
                         TextInput::make('name')->label('Branch name')->placeholder('Branch name')->required(),
                         TextInput::make('code')->label('Branch code')->placeholder('Branch code'),
                     ])])->collapsible()->columnSpanFull(),

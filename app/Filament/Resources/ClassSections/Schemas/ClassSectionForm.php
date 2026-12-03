@@ -10,6 +10,8 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section as SchemaSection;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class ClassSectionForm
 {
@@ -23,8 +25,21 @@ class ClassSectionForm
                     ->schema([
                         Grid::make(['default' => 1, 'sm' => 2, 'lg' => 3])->schema([
                             Select::make('branch_id')
-                                ->relationship('branch', 'name')
-                                ->live()->required(),
+                                ->relationship(
+                                        name: 'branch',
+                                        titleAttribute: 'name',
+                                        modifyQueryUsing: function (Builder $query): Builder {
+                                            $authUser = Auth::user();
+
+                                            if (! $authUser?->hasAnyRole(['admin', 'super_admin'])) {
+                                                return $query->whereKey([]);
+                                            }
+                                            return $query->where('user_id', $authUser->id);
+                                        },
+                                    )
+                                ->searchable()
+                                ->preload()
+                                ->required(),
 
                             Select::make('branch_class_id')
                                 ->label('Class')

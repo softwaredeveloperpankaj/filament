@@ -10,6 +10,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class SchoolForm
 {
@@ -24,8 +25,30 @@ class SchoolForm
                         Grid::make(['default' => 1, 'sm' => 2])->schema([
                             Select::make('user_id')
                                 ->label('User')
-                                ->relationship(name: 'user', titleAttribute: 'name', modifyQueryUsing: fn (Builder $query) => $query->role('admin'))
-                                ->searchable()->preload()->placeholder('Select a user')->required(),
+                                ->relationship(
+                                    name: 'user',
+                                    titleAttribute: 'name',
+                                    modifyQueryUsing: function (Builder $query): Builder {
+                                                $authUser = Auth::user();
+
+                                                $query->role('admin');
+
+                                                if ($authUser?->hasRole('super_admin')) {
+                                                    return $query;
+                                                }
+
+                                                if ($authUser?->hasRole('admin')) {
+                                                    return $query->where('id', $authUser->id);
+                                                }
+
+                                                // Fallback if neither super_admin nor admin
+                                                return $query->whereKey([]);
+                                            },
+                                    )
+                                ->searchable()
+                                ->preload()
+                                ->placeholder('Select a user')
+                                ->required(),
                             TextInput::make('name')->label('School name')->placeholder('School name')->required(),
                             TextInput::make('phone')->label('Phone')->placeholder('9876543210')->tel(),
                             TextInput::make('email')->label('Email address')->placeholder('Email address')->email(),

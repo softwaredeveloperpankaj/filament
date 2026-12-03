@@ -10,11 +10,14 @@ use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\Schemas\UserInfolist;
 use App\Filament\Resources\Users\Tables\UsersTable;
 use App\Models\User;
+use App\Models\Branch;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class UserResource extends Resource
 {
@@ -60,6 +63,32 @@ class UserResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        return static::getModel()::count();
+        return (string) static::getEloquentQuery()->count();
     }    
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        $user = Auth::user();
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hasRole('super_admin')) {
+            return $query;
+        }
+
+        $branchIds = Branch::where('user_id', $user->id)->pluck('id');
+
+        return $query
+            ->whereDoesntHave('roles', fn (Builder $roleQuery) =>
+                $roleQuery->where('name', 'super_admin')
+            )
+            ->where(function (Builder $query) use ($branchIds, $user) {
+                $query->whereIn('branch_id', $branchIds)
+                    ->orWhere('created_by', $user->id);
+            });
+    }
 }

@@ -14,6 +14,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Spatie\Permission\Models\Role;
 
 class UserForm
@@ -34,7 +35,13 @@ class UserForm
                             ->required(),
                         Select::make('roles')
                             ->placeholder('Select roles')
-                            ->relationship('roles', 'name')
+                            ->relationship(
+                                'roles',
+                                'name',
+                                fn (Builder $query) => Auth::user()?->hasRole('super_admin')
+                                    ? $query
+                                    : $query->whereNotIn('name', ['super_admin', 'admin'])
+                            )
                             ->multiple()
                             ->preload()
                             ->searchable()
@@ -62,7 +69,10 @@ class UserForm
                         //     ),
                         Select::make('teacherProfile.branch_id')
                             ->label('Assigned Branch')
-                            ->relationship('teacherProfile.branch', 'name')
+                            ->relationship('teacherProfile.branch', 'name', fn (Builder $query) => Auth::user()?->hasRole('super_admin')
+                                    ? $query
+                                    : $query->where('user_id', Auth::id())
+                            )
                             ->searchable()
                             ->preload()
                             ->live()

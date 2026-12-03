@@ -12,7 +12,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password', 'employee_id', 'branch_id'])]
+#[Fillable(['name', 'email', 'password', 'employee_id', 'branch_id', 'created_by'])]
 #[Hidden(['password', 'remember_token'])]
 
 class User extends Authenticatable

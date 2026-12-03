@@ -9,12 +9,15 @@ use App\Filament\Resources\BranchClasses\Pages\ViewBranchClass;
 use App\Filament\Resources\BranchClasses\Schemas\BranchClassForm;
 use App\Filament\Resources\BranchClasses\Schemas\BranchClassInfolist;
 use App\Filament\Resources\BranchClasses\Tables\BranchClassesTable;
+use App\Models\Branch;
 use App\Models\BranchClass;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class BranchClassResource extends Resource
 {
@@ -64,6 +67,29 @@ class BranchClassResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        return static::getModel()::count();
-    }    
+        return (string) static::getEloquentQuery()->count();
+    }
+    
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        $user = Auth::user();
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($user->hasRole('super_admin')) {
+            return $query;
+        }
+
+        $branchIds = Branch::where('user_id', $user->id)->pluck('id');
+
+        if ($branchIds->isEmpty()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn('branch_id', $branchIds);
+    }
 }

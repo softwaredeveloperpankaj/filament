@@ -13,6 +13,8 @@ use Filament\Schemas\Components\Section as SchemaSection;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class SectionSubjectForm
 {
@@ -23,9 +25,29 @@ class SectionSubjectForm
                 ->description('Choose the branch, class, section, and subject.')
                 ->icon('heroicon-o-academic-cap')
                 ->schema([Grid::make(['default' => 1, 'sm' => 2])->schema([
-                    Select::make('branch_id')->relationship('branch', 'name')->live()->afterStateUpdated(function (Set $set) {
-                        $set('branch_class_id', null); $set('section_id', null); $set('subject_id', null); $set('teacher_profile_id', null);
-                    })->required(),
+                    Select::make('branch_id')
+                        // ->relationship('branch', 'name')
+                        ->relationship(
+                                name: 'branch',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: function (Builder $query): Builder {
+                                    $authUser = Auth::user();
+
+                                    if (! $authUser?->hasAnyRole(['admin', 'super_admin'])) {
+                                        return $query->whereKey([]);
+                                    }
+                                    return $query->where('user_id', $authUser->id);
+                                },
+                            )
+                        ->searchable()
+                        ->preload()
+                        ->afterStateUpdated(function (Set $set) {
+                            $set('branch_class_id', null);
+                            $set('section_id', null);
+                            $set('subject_id', null);
+                            $set('teacher_profile_id', null);
+                        })
+                        ->required(),
                     Select::make('branch_class_id')->label('Class')
                         ->options(fn (Get $get) => BranchClass::where('branch_id', $get('branch_id'))->pluck('name', 'id'))
                         ->live()->afterStateUpdated(function (Set $set) {
