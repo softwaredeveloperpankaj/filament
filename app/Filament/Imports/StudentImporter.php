@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\BranchClass;
 use App\Models\ClassSection;
 use App\Models\FormTemplate;
+use App\Models\FormTemplateVersion;
 use App\Models\Student;
 use Filament\Actions\Imports\Exceptions\RowImportFailedException;
 use Filament\Actions\Imports\ImportColumn;
@@ -14,6 +15,7 @@ use Filament\Actions\Imports\Models\Import;
 use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Number;
 use Illuminate\Validation\Rule;
@@ -24,28 +26,75 @@ class StudentImporter extends Importer
 
     public static function getColumns(): array
     {
-        return [
-            ImportColumn::make('admission_date')
-                ->label('Admission Date')
-                ->rules(['nullable', 'date']),
-
+        $columns = [
             ImportColumn::make('academic_year')
                 ->label('Academic Year')
                 ->rules(['nullable', 'string', 'max:20']),
 
-            ImportColumn::make('form_data')
-                ->label('Form Data (JSON)')
-                ->castStateUsing(function (?string $state): ?array {
-                    if (blank($state)) return null;
-                    $decoded = json_decode($state, true);
-                    return json_last_error() === JSON_ERROR_NONE ? $decoded : null;
-                })
-                ->rules(['nullable']),
+            ImportColumn::make('admission_date')
+                ->label('Admission Date')
+                ->rules(['nullable', 'date']),
 
             ImportColumn::make('status')
                 ->label('Status')
                 ->rules(['nullable', 'string']),
         ];
+
+        $formTemplate = FormTemplate::query()
+            ->with('activeVersion')
+            ->first();
+
+        if ($formTemplate && $formTemplate->activeVersion) {
+            $schemaRaw = $formTemplate->activeVersion->schema_json;
+            if (is_string($schemaRaw)) {
+                $schemaRaw = json_decode($schemaRaw, true) ?? [];
+            }
+
+            $schema = $schemaRaw['schema'] ?? $schemaRaw;
+
+            foreach ($schema as $section) {
+                foreach (($section['fields'] ?? []) as $field) {
+                    if (! ($field['is_active'] ?? false)) {
+                        continue;
+                    }
+
+                    $fieldKey = $field['field_key'] ?? null;
+                    if (! $fieldKey) {
+                        continue;
+                    }
+
+                    // Skip fields that duplicate the fixed columns above
+                    if (in_array($fieldKey, ['academic_year', 'admission_date', 'status'])) {
+                        continue;
+                    }
+
+                    $columns[] = ImportColumn::make($fieldKey)
+                        ->label(ucfirst(str_replace('_', ' ', $fieldKey)))
+                        ->fillRecordUsing(function (Student $record, mixed $state) use ($fieldKey, $field): void {
+                            $formData = is_array($record->form_data) ? $record->form_data : [];
+
+                            if (($field['type'] ?? null) === 'checkbox') {
+                                if (is_array($state)) {
+                                    $state = array_values(array_filter(array_map('trim', $state), fn ($value) => $value !== ''));
+                                } elseif (blank($state)) {
+                                    $state = [];
+                                } elseif (is_string($state)) {
+                                    $state = array_values(array_filter(
+                                        array_map('trim', preg_split('/\s*[,;|]\s*/', trim($state)) ?: []),
+                                        fn ($value) => $value !== '',
+                                    ));
+                                }
+                            }
+
+                            $formData[$fieldKey] = $state;
+                            $record->form_data = $formData;
+                        })
+                        ->rules(['nullable']);
+                }
+            }
+        }
+
+        return $columns;
     }
 
     public static function getOptionsFormComponents(): array
@@ -53,7 +102,18 @@ class StudentImporter extends Importer
         return [
             Select::make('branch_id')
                 ->label('Branch')
-                ->options(Branch::pluck('name', 'id')->toArray())
+                // ->options(Branch::pluck('name', 'id')->toArray())
+                ->options(function () {
+                    $user = Auth::user();
+
+                    if ($user?->hasRole('super_admin')) {
+                        return Branch::pluck('name', 'id');
+                    }
+
+                    return $user
+                        ? Branch::where('user_id', $user->id)->pluck('name', 'id')
+                        : [];
+                })
                 ->searchable()
                 ->preload()
                 ->live()
@@ -123,24 +183,36 @@ class StudentImporter extends Importer
                 throw new RowImportFailedException('No active form template found for the selected branch.');
             }
 
-            $formData = $this->data['form_data'] ?? [];
+            $formData = [];
 
-            if (is_string($formData)) {
-                $formData = json_decode($formData, true) ?? [];
-            }
-
-            if (! is_array($formData)) {
-                throw new RowImportFailedException('Form Data must be a valid JSON array.');
-            }
-
-            // Safely extract schema_json regardless of whether Eloquent casts it to array or string
             $schemaRaw = $formTemplate->activeVersion->schema_json;
             if (is_string($schemaRaw)) {
                 $schemaRaw = json_decode($schemaRaw, true) ?? [];
             }
 
-            // Handle case where schema is wrapped in a top-level {"schema": [...]} key or direct array [...]
             $schema = $schemaRaw['schema'] ?? $schemaRaw;
+
+            foreach ($schema as $section) {
+                foreach (($section['fields'] ?? []) as $field) {
+                    if (! ($field['is_active'] ?? false)) {
+                        continue;
+                    }
+
+                    $fieldKey = $field['field_key'] ?? null;
+                    if (! $fieldKey) {
+                        continue;
+                    }
+
+                    $formData[$fieldKey] = $this->normalizeImportFieldValue(
+                        $field,
+                        $this->data[$fieldKey] ?? null,
+                    );
+                }
+            }
+
+            if (! is_array($formData)) {
+                throw new RowImportFailedException('Form Data must be a valid JSON array.');
+            }
 
             [$rules, $messages] = $this->buildFormDataValidation($schema, $formData);
 
@@ -258,6 +330,42 @@ class StudentImporter extends Importer
         $rules['form_data'] = ['required', 'array', 'array:' . implode(',', $expectedKeys)];
 
         return [$rules, $messages];
+    }
+
+    protected function normalizeImportFieldValue(array $field, mixed $state): mixed
+    {
+        if (($field['type'] ?? null) === 'checkbox') {
+            return $this->normalizeCheckboxImportValue($state);
+        }
+
+        return $state;
+    }
+
+    protected function normalizeCheckboxImportValue(mixed $state): array
+    {
+        if (is_array($state)) {
+            return array_values(array_filter(array_map('trim', $state), fn ($value) => $value !== ''));
+        }
+
+        if (blank($state)) {
+            return [];
+        }
+
+        if (is_string($state)) {
+            $trimmed = trim($state);
+
+            $decoded = json_decode($trimmed, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                return array_values(array_filter(array_map('trim', $decoded), fn ($value) => $value !== ''));
+            }
+
+            return array_values(array_filter(
+                array_map('trim', preg_split('/\s*[,;|]\s*/', $trimmed) ?: []),
+                fn ($value) => $value !== '',
+            ));
+        }
+
+        return [(string) $state];
     }
 
     public static function getCompletedNotificationBody(Import $import): string

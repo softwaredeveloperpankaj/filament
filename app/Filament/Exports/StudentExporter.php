@@ -2,6 +2,7 @@
 
 namespace App\Filament\Exports;
 
+use App\Models\FormTemplate;
 use App\Models\Student;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
@@ -18,14 +19,57 @@ class StudentExporter extends Exporter
             ExportColumn::make('academic_year'),
             ExportColumn::make('admission_date'),
             ExportColumn::make('status'),
-            ExportColumn::make('form_data')
-                ->label('Form Data (JSON)')
-                ->getStateUsing(fn (Student $record): ?string => 
-                    $record->form_data ? json_encode($record->form_data, JSON_UNESCAPED_UNICODE) : null
-                ),            
         ];
 
+        $formDataKeys = static::getFormDataKeysFromTemplate();
+
+        foreach ($formDataKeys as $key) {
+            // Skip fields that duplicate the fixed columns above
+            if (in_array($key, ['academic_year', 'admission_date', 'status'])) {
+                continue;
+            }
+
+            $columns[] = ExportColumn::make($key)
+                ->label(ucfirst(str_replace('_', ' ', $key)))
+                ->getStateUsing(fn (Student $record) => $record->form_data[$key] ?? null);
+        }
+
         return $columns;
+    }
+
+    protected static function getFormDataKeysFromTemplate(): array
+    {
+        $formTemplate = FormTemplate::query()
+            ->with('activeVersion')
+            ->first();
+
+        if (! $formTemplate || ! $formTemplate->activeVersion) {
+            return [];
+        }
+
+        $schemaRaw = $formTemplate->activeVersion->schema_json;
+        if (is_string($schemaRaw)) {
+            $schemaRaw = json_decode($schemaRaw, true) ?? [];
+        }
+
+        $schema = $schemaRaw['schema'] ?? $schemaRaw;
+
+        $keys = [];
+
+        foreach ($schema as $section) {
+            foreach (($section['fields'] ?? []) as $field) {
+                if (! ($field['is_active'] ?? false)) {
+                    continue;
+                }
+
+                $fieldKey = $field['field_key'] ?? null;
+                if ($fieldKey) {
+                    $keys[] = $fieldKey;
+                }
+            }
+        }
+
+        return $keys;
     }
 
     public static function getCompletedNotificationBody(Export $export): string

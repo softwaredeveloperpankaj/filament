@@ -81,14 +81,16 @@ class UserResource extends Resource
         }
 
         $branchIds = Branch::where('user_id', $user->id)->pluck('id');
+        $keyColumn = $query->getModel()->getQualifiedKeyName();
 
         return $query
             ->whereDoesntHave('roles', fn (Builder $roleQuery) =>
                 $roleQuery->where('name', 'super_admin')
             )
-            ->where(function (Builder $query) use ($branchIds, $user) {
+            ->where(function (Builder $query) use ($branchIds, $user, $keyColumn) {
                 $query->whereIn('branch_id', $branchIds)
-                    ->orWhere('created_by', $user->id);
+                    ->orWhere('created_by', $user->id)
+                    ->orWhere($keyColumn, $user->id);
             });
     }
 }
