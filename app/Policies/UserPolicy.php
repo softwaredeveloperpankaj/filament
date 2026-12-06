@@ -3,6 +3,8 @@
 namespace App\Policies;
 
 use Illuminate\Foundation\Auth\User as AuthUser;
+use App\Models\Branch;
+use App\Models\User;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 class UserPolicy
@@ -14,9 +16,9 @@ class UserPolicy
         return $authUser->can('ViewAny:User');
     }
 
-    public function view(AuthUser $authUser): bool
+    public function view(AuthUser $authUser, User $record): bool
     {
-        return $authUser->can('View:User');
+        return $authUser->can('View:User') && $this->canManageUser($authUser, $record);
     }
 
     public function create(AuthUser $authUser): bool
@@ -24,14 +26,17 @@ class UserPolicy
         return $authUser->can('Create:User');
     }
 
-    public function update(AuthUser $authUser): bool
+    public function update(AuthUser $authUser, User $record): bool
     {
-        return $authUser->can('Update:User');
+        return $authUser->can('Update:User') && $this->canManageUser($authUser, $record);
     }
 
-    public function delete(AuthUser $authUser): bool
+    public function delete(AuthUser $authUser, User $record): bool
     {
-        return $authUser->can('Delete:User');
+        if ($authUser->getKey() === $record->getKey()) {
+            return false;
+        }
+        return $authUser->can('Delete:User') && $this->canManageUser($authUser, $record);
     }
 
     public function deleteAny(AuthUser $authUser): bool
@@ -79,4 +84,29 @@ class UserPolicy
         return $authUser->can('Export:User');
     }
 
+    protected function canManageUser(AuthUser $authUser, User $record): bool
+    {
+        if ($authUser->hasRole('super_admin')) {
+            return true;
+        }
+
+        if ($record->hasRole('super_admin')) {
+            return false;
+        }
+
+        // $ownedBranchIds = Branch::where('user_id', $authUser->id)->pluck('id');
+
+        // return $record->created_by === $authUser->id
+        //     || $ownedBranchIds->contains($record->branch_id);
+
+        if ($authUser->getKey() === $record->getKey()) {
+            return true;
+        }
+
+        $ownedBranchIds = Branch::where('user_id', $authUser->id)->pluck('id');
+
+        return $record->created_by === $authUser->id
+            || $ownedBranchIds->contains($record->branch_id);
+
+    }
 }

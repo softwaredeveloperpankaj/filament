@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use Illuminate\Foundation\Auth\User as AuthUser;
 use App\Models\Student;
+use App\Models\Branch;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
 class StudentPolicy
@@ -19,7 +20,14 @@ class StudentPolicy
 
     public function view(AuthUser $authUser, Student $student): bool
     {
-        return $authUser->can('View:Student');
+        if ($authUser->hasRole('super_admin')) {
+            return $authUser->can('View:Student');
+        }
+
+        $branchIds = Branch::where('user_id', $authUser->id)->pluck('id');
+
+        return $branchIds->contains($student->branch_id)
+            && $authUser->can('View:Student');
     }
 
     public function create(AuthUser $authUser): bool
@@ -29,12 +37,26 @@ class StudentPolicy
 
     public function update(AuthUser $authUser, Student $student): bool
     {
-        return $authUser->can('Update:Student');
+        if ($authUser->hasRole('super_admin')) {
+            return $authUser->can('Update:Student');
+        }
+
+        $branchIds = Branch::where('user_id', $authUser->id)->pluck('id');
+
+        return $branchIds->contains($student->branch_id)
+            && $authUser->can('Update:Student');
     }
 
     public function delete(AuthUser $authUser, Student $student): bool
     {
-        return $authUser->can('Delete:Student');
+        if ($authUser->hasRole('super_admin')) {
+            return $authUser->can('Delete:Student');
+        }
+
+        $branchIds = Branch::where('user_id', $authUser->id)->pluck('id');
+
+        return $branchIds->contains($student->branch_id)
+            && $authUser->can('Delete:Student');
     }
 
     public function deleteAny(AuthUser $authUser): bool

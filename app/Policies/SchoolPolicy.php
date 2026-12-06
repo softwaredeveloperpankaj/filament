@@ -19,7 +19,12 @@ class SchoolPolicy
 
     public function view(AuthUser $authUser, School $school): bool
     {
-        return $authUser->can('View:School');
+        if (! $authUser->can('View:School')) {
+            return false;
+        }
+
+        return $authUser->hasRole('super_admin')
+            || $school->user_id === $authUser->id;
     }
 
     public function create(AuthUser $authUser): bool
@@ -29,12 +34,22 @@ class SchoolPolicy
 
     public function update(AuthUser $authUser, School $school): bool
     {
-        return $authUser->can('Update:School');
+        if (! $authUser->can('Update:School')) {
+            return false;
+        }
+
+        return $authUser->hasRole('super_admin')
+            || $school->user_id === $authUser->id;
     }
 
     public function delete(AuthUser $authUser, School $school): bool
     {
-        return $authUser->can('Delete:School');
+        if (! $authUser->can('Delete:School')) {
+            return false;
+        }
+
+        return $authUser->hasRole('super_admin')
+            || $school->user_id === $authUser->id;
     }
 
     public function deleteAny(AuthUser $authUser): bool
