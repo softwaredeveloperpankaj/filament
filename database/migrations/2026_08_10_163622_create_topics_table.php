@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('topics', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('subject_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('exam_subject_id')->constrained()->cascadeOnDelete();
             $table->foreignId('branch_id')->constrained()->cascadeOnDelete();
             $table->string('name');
             $table->string('slug')->unique();
@@ -20,8 +20,8 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->unique(['subject_id', 'slug']);
-            $table->index(['subject_id', 'order']);
+            $table->unique(['exam_subject_id', 'slug']);
+            $table->index(['exam_subject_id', 'order']);
         });
     }
 

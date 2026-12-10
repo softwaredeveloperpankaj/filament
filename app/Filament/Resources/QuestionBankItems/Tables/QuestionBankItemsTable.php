@@ -4,6 +4,7 @@ namespace App\Filament\Resources\QuestionBankItems\Tables;
 
 use App\Enums\DifficultyLevel;
 use App\Enums\QuestionType;
+use App\Models\ExamSubject;
 use App\Models\QuestionBankItem;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -19,44 +20,14 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class QuestionBankItemsTable
 {
     public static function configure(Table $table): Table
     {
         return $table
-            // ->columns([
-            //     TextColumn::make('questionBank.name')
-            //         ->searchable(),
-            //     TextColumn::make('subject.name')
-            //         ->searchable(),
-            //     TextColumn::make('topic.name')
-            //         ->searchable(),
-            //     TextColumn::make('question_type')
-            //         ->badge(),
-            //     TextColumn::make('marks')
-            //         ->numeric()
-            //         ->sortable(),
-            //     TextColumn::make('negative_marks')
-            //         ->numeric()
-            //         ->sortable(),
-            //     TextColumn::make('difficulty')
-            //         ->badge(),
-            //     TextColumn::make('created_by')
-            //         ->numeric()
-            //         ->sortable(),
-            //     IconColumn::make('is_active')
-            //         ->boolean(),
-            //     TextColumn::make('created_at')
-            //         ->dateTime()
-            //         ->sortable()
-            //         ->toggleable(isToggledHiddenByDefault: true),
-            //     TextColumn::make('updated_at')
-            //         ->dateTime()
-            //         ->sortable()
-            //         ->toggleable(isToggledHiddenByDefault: true),
-            // ])
-
             ->columns([
                 TextColumn::make('question_text')
                     ->label('Question')
@@ -73,11 +44,36 @@ class QuestionBankItemsTable
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('subject.name')
+                TextColumn::make('examSubject.subject.name')
                     ->label('Subject')
-                    ->searchable()
-                    ->sortable()
-                    ->weight('medium'),
+                    ->weight('medium')
+                    ->formatStateUsing(function (?string $state, QuestionBankItem $record): string {
+                        $subject = $record->examSubject?->subject;
+                        $name = $subject?->name ?? $state;
+                        $code = $subject?->code;
+
+                        if (! $name) {
+                            return '—';
+                        }
+
+                        return $code ? "{$name} ({$code})" : $name;
+                    })
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->whereHas('examSubject.subject', function (Builder $subQuery) use ($search): void {
+                            $subQuery->where('name', 'like', "%{$search}%")
+                                ->orWhere('code', 'like', "%{$search}%");
+                        });
+                    })
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        return $query->orderBy(
+                            DB::table('subjects')
+                                ->select('subjects.name')
+                                ->join('exam_subjects', 'exam_subjects.subject_id', '=', 'subjects.id')
+                                ->whereColumn('exam_subjects.id', 'question_banks.exam_subject_id')
+                                ->limit(1),
+                            $direction
+                        );
+                    }),
                 TextColumn::make('topic.name')
                     ->label('Topic')
                     ->badge()
@@ -141,11 +137,26 @@ class QuestionBankItemsTable
                     ->searchable()
                     ->preload(),
 
-                SelectFilter::make('subject_id')
-                    ->label('Subject')
-                    ->relationship('subject', 'name')
-                    ->searchable()
-                    ->preload(),
+                SelectFilter::make('exam_subject_id')
+                    ->label('Exam Subject')
+                    ->options(function (): array {
+                        return ExamSubject::query()
+                            ->with('subject')
+                            ->get()
+                            ->mapWithKeys(function (ExamSubject $examSubject): array {
+                                $name = $examSubject->subject?->name;
+                                $code = $examSubject->subject?->code;
+
+                                $label = $name
+                                    ? ($code ? "{$name} ({$code})" : $name)
+                                    : "Exam Subject #{$examSubject->id}";
+
+                                return [$examSubject->id => $label];
+                            })
+                            ->sort()
+                            ->all();
+                    })
+                    ->searchable(),
 
                 SelectFilter::make('question_type')
                     ->label('Type')

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\QuestionBanks\Tables;
 
 use App\Filament\Resources\ExamQuestionPapers\ExamQuestionPaperResource;
+use App\Models\ExamSubject;
 use App\Models\QuestionBank;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -19,7 +20,9 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class QuestionBanksTable
 {
@@ -28,7 +31,7 @@ class QuestionBanksTable
         return $table
             ->columns([
                 TextColumn::make('name')
-                    ->label('Name')
+                    ->label('Question Bank Name')
                     ->searchable()
                     ->sortable()
                     ->weight('medium')
@@ -41,15 +44,39 @@ class QuestionBanksTable
                     ->color('primary')
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('subject.name')
-                    ->label('Subject')
-                    ->searchable()
-                    ->sortable()
-                    ->weight('medium'),
+                TextColumn::make('examSubject.subject.name')
+                    ->label('Exam Subject')
+                    ->weight('medium')
+                    ->formatStateUsing(function (?string $state, QuestionBank $record): string {
+                        $subject = $record->examSubject?->subject;
+                        $name = $subject?->name ?? $state;
+                        $code = $subject?->code;
 
+                        if (! $name) {
+                            return '—';
+                        }
+
+                        return $code ? "{$name} ({$code})" : $name;
+                    })
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->whereHas('examSubject.subject', function (Builder $subQuery) use ($search): void {
+                            $subQuery->where('name', 'like', "%{$search}%")
+                                ->orWhere('code', 'like', "%{$search}%");
+                        });
+                    })
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        return $query->orderBy(
+                            DB::table('subjects')
+                                ->select('subjects.name')
+                                ->join('exam_subjects', 'exam_subjects.subject_id', '=', 'subjects.id')
+                                ->whereColumn('exam_subjects.id', 'question_banks.exam_subject_id')
+                                ->limit(1),
+                            $direction
+                        );
+                    }),
                 TextColumn::make('type')
                     ->badge()
-                    ->label('Type')
+                    ->label('Question Type')
                     ->colors([
                         'info' => 'objective',
                         'warning' => 'subjective',
@@ -62,20 +89,20 @@ class QuestionBanksTable
                     ]),
 
                 TextColumn::make('items_count')
-                    ->label('Questions')
+                    ->label('No. of Questions')
                     ->counts('items')
                     ->badge()
                     ->color(fn(int $state) => $state > 0 ? 'success' : 'danger')
                     ->sortable(),
                                         
                 TextColumn::make('items_active_count')
-                    ->label('Active')
+                    ->label('Active Questions')
                     ->getStateUsing(fn(QuestionBank $record) => $record->items()->where('is_active', true)->count())
                     ->badge()
                     ->color('info'),
 
                 IconColumn::make('is_active')
-                    ->label('Active')
+                    ->label('Is Question Bank Active')
                     ->boolean()
                     ->trueIcon('heroicon-o-check-circle')
                     ->falseIcon('heroicon-o-x-circle')
@@ -116,12 +143,26 @@ class QuestionBanksTable
                     ->searchable()
                     ->preload(),
 
-                SelectFilter::make('subject_id')
-                    ->label('Subject')
-                    ->relationship('subject', 'name')
-                    ->searchable()
-                    ->preload(),
+                SelectFilter::make('exam_subject_id')
+                    ->label('Exam Subject')
+                    ->options(function (): array {
+                        return ExamSubject::query()
+                            ->with('subject')
+                            ->get()
+                            ->mapWithKeys(function (ExamSubject $examSubject): array {
+                                $name = $examSubject->subject?->name;
+                                $code = $examSubject->subject?->code;
 
+                                $label = $name
+                                    ? ($code ? "{$name} ({$code})" : $name)
+                                    : "Exam Subject #{$examSubject->id}";
+
+                                return [$examSubject->id => $label];
+                            })
+                            ->sort()
+                            ->all();
+                    })
+                    ->searchable(),
                 SelectFilter::make('type')
                     ->label('Type')
                     ->options([

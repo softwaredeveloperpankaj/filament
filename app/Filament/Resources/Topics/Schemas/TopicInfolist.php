@@ -30,10 +30,29 @@ class TopicInfolist
                                     ->badge()
                                     ->color('gray'),
 
-                                TextEntry::make('subject.name')
-                                    ->label('Subject')
+                                TextEntry::make('examSubject.subject.name')
+                                    ->label('Exam Subject')
+                                    ->formatStateUsing(function (?string $state, Topic $record): string {
+                                        $subject = $record->examSubject?->subject;
+                                        if (! $subject) {
+                                            return $state ?? '—';
+                                        }
+
+                                        $parts = ["{$subject->name} ({$subject->code})"];
+                                        $context = collect([
+                                            $record->examSubject?->branchClass?->name,
+                                            $record->examSubject?->section?->name,
+                                        ])->filter()->implode(' - ');
+
+                                        if ($context !== '') {
+                                            $parts[] = $context;
+                                        }
+
+                                        return implode(' — ', $parts);
+                                    })
                                     ->badge()
-                                    ->color('primary'),
+                                    ->color('success')
+                                    ->icon('heroicon-o-book-open'),
 
                                 TextEntry::make('name')
                                     ->label('Topic / Chapter Name')

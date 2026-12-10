@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('question_bank_items', function (Blueprint $table) {
             $table->id();
             $table->foreignId('question_bank_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('subject_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('exam_subject_id')->constrained()->cascadeOnDelete();
             $table->foreignId('topic_id')->nullable()->constrained()->nullOnDelete(); // if you have topics
             $table->enum('question_type', ['mcq', 'true_false', 'fill_blank', 'short_answer', 'long_answer', 'matching']);
             $table->text('question_text');

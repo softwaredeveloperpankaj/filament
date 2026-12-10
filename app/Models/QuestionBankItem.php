@@ -16,7 +16,7 @@ class QuestionBankItem extends Model
 
     protected $fillable = [
         'question_bank_id',
-        'subject_id',
+        'exam_subject_id',
         'topic_id',
         'question_type',
         'question_text',
@@ -45,9 +45,9 @@ class QuestionBankItem extends Model
         return $this->belongsTo(QuestionBank::class);
     }
 
-    public function subject(): BelongsTo
+    public function examSubject(): BelongsTo
     {
-        return $this->belongsTo(Subject::class);
+        return $this->belongsTo(ExamSubject::class);
     }
 
     public function topic(): BelongsTo

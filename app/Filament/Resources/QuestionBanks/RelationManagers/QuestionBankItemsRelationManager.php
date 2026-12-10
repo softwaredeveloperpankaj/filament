@@ -233,7 +233,7 @@ class QuestionBankItemsRelationManager extends RelationManager
                     ->options(function () {
                         $bank = $this->getOwnerRecord();
                         return Topic::query()
-                            ->where('subject_id', $bank->subject_id)
+                            ->where('exam_subject_id', $bank->exam_subject_id)
                             ->pluck('name', 'id');
                     })
                     ->searchable()

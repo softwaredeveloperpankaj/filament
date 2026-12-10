@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('question_banks', function (Blueprint $table) {
             $table->id();
             $table->foreignId('branch_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('subject_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('exam_subject_id')->constrained()->cascadeOnDelete();
             $table->string('name');
              $table->string('slug')->unique();
             $table->text('description')->nullable();
@@ -24,7 +24,7 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
 
-            $table->index(['branch_id', 'subject_id']);
+            $table->index(['branch_id', 'exam_subject_id']);
             $table->index(['branch_id', 'is_active']);
         });
     }

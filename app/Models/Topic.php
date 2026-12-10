@@ -15,7 +15,7 @@ class Topic extends Model
     use HasFactory, SoftDeletes, HasBranchScope;
 
     protected $fillable = [
-        'subject_id',
+        'exam_subject_id',
         'branch_id',
         'name',
         'slug',
@@ -33,9 +33,9 @@ class Topic extends Model
      * Relationships
      *──────────────────────────────────────── */
 
-    public function subject(): BelongsTo
+    public function examSubject(): BelongsTo
     {
-        return $this->belongsTo(Subject::class);
+        return $this->belongsTo(ExamSubject::class);
     }
 
     public function branch(): BelongsTo
@@ -57,9 +57,9 @@ class Topic extends Model
         return $query->where('is_active', true);
     }
 
-    public function scopeForSubject($query, int $subjectId)
+    public function scopeForExamSubject($query, int $examSubjectId)
     {
-        return $query->where('subject_id', $subjectId);
+        return $query->where('exam_subject_id', $examSubjectId);
     }
 
     public function scopeForBranch($query, int $branchId)
@@ -80,7 +80,7 @@ class Topic extends Model
     {
         static::creating(function (Topic $topic) {
             $topic->slug ??= Str::slug($topic->name);
-            $topic->order ??= static::query()->where('subject_id', $topic->subject_id)->max('order') + 1;
+            $topic->order ??= static::query()->where('exam_subject_id', $topic->exam_subject_id)->max('order') + 1;
         });
 
         static::updating(function (Topic $topic) {
@@ -101,7 +101,7 @@ class Topic extends Model
 
     public function getFullNameAttribute(): string
     {
-        return "{$this->subject->name} › {$this->name}";
+        return "{$this->examSubject->name} › {$this->name}";
     }
 
     public function getQuestionsCountAttribute(): int

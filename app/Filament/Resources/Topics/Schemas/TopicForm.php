@@ -21,15 +21,20 @@ class TopicForm
         return $schema
             ->components([
                 Section::make('Topic Assignment')
-                    ->description('Choose the branch and subject for this topic.')
+                    ->description('Choose the branch and exam subject for this topic.')
                     ->icon('heroicon-o-bookmark')
                     ->schema([Grid::make(['default' => 1, 'sm' => 2])->schema([
                         Select::make('branch_id')->label('Branch')->relationship('branch', 'name')->searchable()->preload()->required()->live()
-                            ->afterStateUpdated(fn($state, callable $set) => $set('subject_id', null)),
-                        Select::make('subject_id')->relationship('subject', 'name')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->name} ({$record->code})")
+                            ->afterStateUpdated(fn($state, callable $set) => $set('exam_subject_id', null)),
+
+
+                        Select::make('exam_subject_id')->relationship('examSubject', 'name')
+                            ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->subject?->name} ({$record->subject?->code})")
                             ->searchable()->preload()->required()
                             ->disabled(fn(Get $get) => !$get('branch_id') && !Auth::user()?->branch_id),
+
+
+
                     ])])->collapsible()->columnSpanFull(),
                 Section::make('Topic Information')
                     ->description('Define the topic name, URL slug, description, and display order.')

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\QuestionBankItems\Schemas;
 
 use App\Enums\DifficultyLevel;
 use App\Enums\QuestionType;
+use App\Models\QuestionBankItem;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -32,11 +33,29 @@ class QuestionBankItemInfolist
                                 ->color('primary')
                                 ->icon('heroicon-o-folder'),
 
-                            TextEntry::make('subject.name')
-                                ->label('Subject')
-                                ->badge()
-                                ->color('success')
-                                ->icon('heroicon-o-book-open'),
+                                TextEntry::make('examSubject.subject.name')
+                                    ->label('Exam Subject')
+                                    ->formatStateUsing(function (?string $state, QuestionBankItem $record): string {
+                                        $subject = $record->examSubject?->subject;
+                                        if (! $subject) {
+                                            return $state ?? '—';
+                                        }
+
+                                        $parts = ["{$subject->name} ({$subject->code})"];
+                                        $context = collect([
+                                            $record->examSubject?->branchClass?->name,
+                                            $record->examSubject?->section?->name,
+                                        ])->filter()->implode(' - ');
+
+                                        if ($context !== '') {
+                                            $parts[] = $context;
+                                        }
+
+                                        return implode(' — ', $parts);
+                                    })
+                                    ->badge()
+                                    ->color('success')
+                                    ->icon('heroicon-o-book-open'),
 
                             TextEntry::make('topic.name')
                                 ->label('Topic / Chapter')

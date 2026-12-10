@@ -37,13 +37,27 @@ class QuestionBankItemForm
                                 ->required()
                                 ->live()
                                 ->afterStateUpdated(fn($state, callable $set) => $set(
-                                    'subject_id',
-                                    QuestionBank::find($state)?->subject_id
+                                    'exam_subject_id',
+                                    QuestionBank::find($state)?->exam_subject_id
                                 )),
     
-                            Select::make('subject_id')
-                                ->label('Subject')
-                                ->relationship('subject', 'name')
+                            Select::make('exam_subject_id')
+                                ->label('Exam Subject')
+                                ->relationship(
+                                    name: 'examSubject',
+                                    titleAttribute: 'id',
+                                    modifyQueryUsing: fn ($query) => $query->with('subject')
+                                )
+                                ->getOptionLabelFromRecordUsing(function ($record): string {
+                                    $name = $record?->subject?->name;
+                                    $code = $record?->subject?->code;
+
+                                    if (! $name) {
+                                        return '—';
+                                    }
+
+                                    return $code ? "{$name} ({$code})" : $name;
+                                })
                                 ->disabled()
                                 ->dehydrated()
                                 ->live()
@@ -65,12 +79,12 @@ class QuestionBankItemForm
     
                             Select::make('topic_id')
                                 ->label('Topic / Chapter')
-                                ->relationship( 'topic', 'name', fn (Builder $query, Get $get) => $query->where('subject_id', $get('subject_id')))
+                                ->relationship( 'topic', 'name', fn (Builder $query, Get $get) => $query->where('exam_subject_id', $get('exam_subject_id')))
                                 ->searchable()
                                 ->preload()
                                 ->live()
-                                ->disabled(fn (Get $get) => ! $get('subject_id'))
-                                ->placeholder(fn (Get $get) => $get('subject_id') ? 'Select topic/chapter' : 'Select Question Bank first'),
+                                ->disabled(fn (Get $get) => ! $get('exam_subject_id'))
+                                ->placeholder(fn (Get $get) => $get('exam_subject_id') ? 'Select topic/chapter' : 'Select Question Bank first'),
     
                             Select::make('difficulty')
                                 ->label('Difficulty')

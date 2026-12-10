@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\QuestionBanks\Schemas;
 
+use App\Models\ExamSubject;
 use App\Models\Subject;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -12,6 +13,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
@@ -26,9 +28,33 @@ class QuestionBankForm
                 ->schema([Grid::make(['default' => 1, 'sm' => 2])->schema([
                     Select::make('branch_id')->label('Branch')->relationship('branch', 'name')->searchable()->preload()->required()->live()
                         ->afterStateUpdated(fn($state, callable $set) => $set('subject_id', null)),
-                    Select::make('subject_id')->relationship('subject', 'name')
-                        ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->name} ({$record->code})")
-                        ->searchable()->preload()->required(),
+
+                    Select::make('exam_subject_id')
+                            ->label('Exam Subject')
+                            ->relationship(
+                                name: 'examSubject',
+                                titleAttribute: 'id',
+                                modifyQueryUsing: function (Builder $query, Get $get): Builder {
+                                    $query->with(['subject', 'branchClass', 'section']);
+
+                                    $branchId = $get('branch_id');
+                                    if ($branchId) {
+                                        $query->whereHas('subject', fn (Builder $q) => $q->where('branch_id', $branchId));
+                                    }
+
+                                    return $query;
+                                }
+                            )
+                            ->getOptionLabelFromRecordUsing(function (ExamSubject $record): string {
+                                return $record->subject
+                                    ? "{$record->subject->name} ({$record->subject->code})"
+                                    : "Exam Subject #{$record->id}";
+                            })
+                            ->searchable()
+                            ->preload()
+                            ->required(),
+
+
                 ])])->collapsible()->columnSpanFull(),
             Section::make('Bank Information')
                 ->description('Configure the bank name, URL slug, question mix, and usage status.')

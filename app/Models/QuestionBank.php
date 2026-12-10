@@ -17,7 +17,7 @@ class QuestionBank extends Model
 
     protected $fillable = [
         'branch_id',
-        'subject_id',
+        'exam_subject_id',
         'name',
         'description',
         'type',
@@ -34,9 +34,9 @@ class QuestionBank extends Model
         return $this->belongsTo(Branch::class);
     }
 
-    public function subject(): BelongsTo
+    public function examSubject(): BelongsTo
     {
-        return $this->belongsTo(Subject::class);
+        return $this->belongsTo(ExamSubject::class);
     }
 
     public function creator(): BelongsTo
@@ -59,9 +59,9 @@ class QuestionBank extends Model
         return $query->where('is_active', true);
     }
 
-    public function scopeForBranchAndSubject($query, int $branchId, int $subjectId)
+    public function scopeForBranchAndExamSubject($query, int $branchId, int $subjectId)
     {
-        return $query->where('branch_id', $branchId)->where('subject_id', $subjectId);
+        return $query->where('branch_id', $branchId)->where('exam_subject_id', $subjectId);
     }
 
     // ─── Boot Logic (auto-generate slug) ───

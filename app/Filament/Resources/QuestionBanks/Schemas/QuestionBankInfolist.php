@@ -30,8 +30,26 @@ class QuestionBankInfolist
                                 ->color('primary')
                                 ->icon('heroicon-o-building-office-2'),
 
-                            TextEntry::make('subject.name')
-                                ->label('Subject')
+                            TextEntry::make('examSubject.subject.name')
+                                ->label('Exam Subject')
+                                ->formatStateUsing(function (?string $state, QuestionBank $record): string {
+                                    $subject = $record->examSubject?->subject;
+                                    if (! $subject) {
+                                        return $state ?? '—';
+                                    }
+
+                                    $parts = ["{$subject->name} ({$subject->code})"];
+                                    $context = collect([
+                                        $record->examSubject?->branchClass?->name,
+                                        $record->examSubject?->section?->name,
+                                    ])->filter()->implode(' - ');
+
+                                    if ($context !== '') {
+                                        $parts[] = $context;
+                                    }
+
+                                    return implode(' — ', $parts);
+                                })
                                 ->badge()
                                 ->color('success')
                                 ->icon('heroicon-o-book-open'),
