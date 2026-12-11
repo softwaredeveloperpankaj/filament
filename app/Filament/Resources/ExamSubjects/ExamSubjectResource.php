@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\ExamSubjects;
 
-use App\Filament\Resources\ExamSubject\RelationManagers\ExamSchedulesRelationManager;
+use App\Filament\Resources\ExamSubjects\RelationManagers\ExamSchedulesRelationManager;
 use App\Filament\Resources\ExamSubjects\Pages\CreateExamSubject;
 use App\Filament\Resources\ExamSubjects\Pages\EditExamSubject;
 use App\Filament\Resources\ExamSubjects\Pages\ListExamSubjects;
