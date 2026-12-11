@@ -24,7 +24,7 @@
     {{-- Header --}}
     <div class="text-center border-b-2 border-gray-800 pb-3 mb-4">
         <h1 class="text-lg font-bold uppercase">{{ $exam->branch->name }}</h1>
-        <p class="text-xs text-gray-600">{{ $exam->branchClass->name }} - {{ $exam->section->name }}</p>
+        <p class="text-xs text-gray-600">{{ $examSubject->branchClass->name }} - {{ $examSubject->section->name }}</p>
         <h2 class="text-base font-semibold mt-1">{{ $exam->name }}</h2>
         <p class="text-sm font-medium">{{ $examSubject->subject->name }}</p>
     </div>

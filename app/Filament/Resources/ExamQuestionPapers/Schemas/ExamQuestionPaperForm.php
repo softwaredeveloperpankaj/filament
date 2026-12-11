@@ -84,7 +84,7 @@ class ExamQuestionPaperForm
                                 }
                                 return QuestionBank::query()
                                     ->where('branch_id', $examSubject->exam->branch_id)
-                                    ->where('subject_id', $examSubject->subject_id)
+                                    ->where('exam_subject_id', $examSubject->id)
                                     ->where('is_active', true)
                                     ->pluck('name', 'id');
                             })

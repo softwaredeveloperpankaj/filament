@@ -15,7 +15,6 @@ class QuestionPaperController extends Controller
         abort_unless(
             Auth::user()->hasRole(['super_admin', 'admin', 'teacher']), 403
         );
-
         $paper = $examSubject->questionPaper()->firstOrFail();
 
         $questions = $paper->questions; // uses your model accessor
