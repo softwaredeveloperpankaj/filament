@@ -20,33 +20,54 @@ class TopicForm
     {
         return $schema
             ->components([
-                Section::make('Topic Assignment')
-                    ->description('Choose the branch and exam subject for this topic.')
-                    ->icon('heroicon-o-bookmark')
-                    ->schema([Grid::make(['default' => 1, 'sm' => 2])->schema([
-                        Select::make('branch_id')->label('Branch')->relationship('branch', 'name')->searchable()->preload()->required()->live()
-                            ->afterStateUpdated(fn($state, callable $set) => $set('exam_subject_id', null)),
+                Section::make('Topic Setup')
+                    ->icon('heroicon-o-book-open')
+                    ->schema([
+                        Section::make('Topic Assignment')
+                            ->description('Choose the branch and exam subject for this topic.')
+                            ->icon('heroicon-o-bookmark')
+                            ->schema([
+                                Grid::make([
+                                    'default' => 1,
+                                    'sm' => 2,
+                                    'lg' => 3,
+                                ])->schema([
+                                    Select::make('branch_id')->label('Branch')->relationship('branch', 'name')->searchable()->preload()->required()->live()
+                                        ->afterStateUpdated(fn($state, callable $set) => $set('exam_subject_id', null)),
 
 
-                        Select::make('exam_subject_id')->relationship('examSubject', 'name')
-                            ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->subject?->name} ({$record->subject?->code})")
-                            ->searchable()->preload()->required()
-                            ->disabled(fn(Get $get) => !$get('branch_id') && !Auth::user()?->branch_id),
+                                    Select::make('exam_subject_id')->relationship('examSubject', 'name')
+                                        ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->subject?->name} ({$record->subject?->code})")
+                                        ->searchable()->preload()->required()
+                                        ->disabled(fn(Get $get) => !$get('branch_id') && !Auth::user()?->branch_id),
 
 
 
-                    ])])->collapsible()->columnSpanFull(),
-                Section::make('Topic Information')
-                    ->description('Define the topic name, URL slug, description, and display order.')
-                    ->icon('heroicon-o-document-text')
-                    ->schema([Grid::make(['default' => 1, 'sm' => 2])->schema([
-                        TextInput::make('name')->label('Topic / Chapter Name')->placeholder('e.g. Quadratic Equations, Newton\'s Laws of Motion')->required()->maxLength(150)->live(onBlur: true)
-                            ->afterStateUpdated(fn($state, callable $set) => $set('slug', Str::slug($state))),
-                        TextInput::make('slug')->label('Slug')->required()->maxLength(160)->unique(ignoreRecord: true)->helperText('Auto-generated from name.'),
-                        Textarea::make('description')->label('Description')->rows(3)->columnSpanFull()->placeholder('Brief overview of what this topic covers...'),
-                        TextInput::make('order')->label('Display Order')->numeric()->default(0)->helperText('Controls the sequence topics appear in (e.g., Chapter 1, 2, 3...).'),
-                        Toggle::make('is_active')->label('Active')->default(true)->helperText('Inactive topics are hidden from question creation dropdowns.')->columnSpanFull(),
-                    ])])->collapsible()->columnSpanFull(),
+                                ]),
+                            ])
+                            ->collapsible(),
+
+                        Section::make('Topic Information')
+                            ->description('Define the topic name, URL slug, description, and display order.')
+                            ->icon('heroicon-o-document-text')
+                            ->schema([
+                                Grid::make([
+                                    'default' => 1,
+                                    'sm' => 2,
+                                    'lg' => 3,
+                                ])->schema([
+                                    TextInput::make('name')->label('Topic / Chapter Name')->placeholder('e.g. Quadratic Equations, Newton\'s Laws of Motion')->required()->maxLength(150)->live(onBlur: true)
+                                        ->afterStateUpdated(fn($state, callable $set) => $set('slug', Str::slug($state))),
+                                    TextInput::make('slug')->label('Slug')->required()->maxLength(160)->unique(ignoreRecord: true)->helperText('Auto-generated from name.'),
+                                    Textarea::make('description')->label('Description')->rows(3)->columnSpanFull()->placeholder('Brief overview of what this topic covers...'),
+                                    TextInput::make('order')->label('Display Order')->numeric()->default(0)->helperText('Controls the sequence topics appear in (e.g., Chapter 1, 2, 3...).'),
+                                    Toggle::make('is_active')->label('Active')->default(true)->helperText('Inactive topics are hidden from question creation dropdowns.')->columnSpanFull(),
+                                ]),
+                            ])
+                            ->collapsible(),
+                    ])
+                    ->columnSpanFull()
+                    ->collapsible(),
             ]);
     }
 }

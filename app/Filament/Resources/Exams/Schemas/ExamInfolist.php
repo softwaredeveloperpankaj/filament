@@ -90,7 +90,7 @@ class ExamInfolist
                                 Grid::make([
                                     'default' => 1,
                                     'sm' => 2,
-                                    'lg' => 4,
+                                    'lg' => 3,
                                 ])->schema([
                                     TextEntry::make('start_date')
                                         ->label('Start Date')
@@ -162,6 +162,7 @@ class ExamInfolist
                                 Grid::make([
                                     'default' => 1,
                                     'sm' => 2,
+                                    'lg' => 3,
                                 ])->schema([
                                     IconEntry::make('is_practical')
                                         ->label('Practical Component')
@@ -230,8 +231,7 @@ class ExamInfolist
                             ->collapsed(),
                     ])
                     ->columnSpanFull()
-                    ->collapsible()
-                    ->collapsed(true),
+                    ->collapsible(),
             ]);
     }
 }

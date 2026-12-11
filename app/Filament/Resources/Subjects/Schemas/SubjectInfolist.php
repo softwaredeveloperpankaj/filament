@@ -13,56 +13,64 @@ class SubjectInfolist
     {
         return $schema
             ->components([
-                Section::make('Subject Details')
-                    ->description('Basic information about this subject.')
+                Section::make('Subject Information')
                     ->icon('heroicon-o-book-open')
                     ->schema([
-                        Grid::make([
-                            'default' => 1,
-                            'sm' => 2,
-                            'lg' => 3,
-                        ])
+                        Section::make('Subject Details')
+                            ->description('Basic information about this subject.')
+                            ->icon('heroicon-o-book-open')
                             ->schema([
-                                TextEntry::make('branch.name')
-                                    ->label('Branch')
-                                    ->icon('heroicon-o-building-office-2')
-                                    ->weight('medium'),
+                                Grid::make([
+                                    'default' => 1,
+                                    'sm' => 2,
+                                    'lg' => 3,
+                                ])
+                                    ->schema([
+                                        TextEntry::make('branch.name')
+                                            ->label('Branch')
+                                            ->icon('heroicon-o-building-office-2')
+                                            ->weight('medium'),
 
-                                TextEntry::make('name')
-                                    ->label('Subject Name')
-                                    ->weight('bold')
-                                    ->size('lg'),
+                                        TextEntry::make('name')
+                                            ->label('Subject Name')
+                                            ->weight('bold')
+                                            ->size('lg'),
 
-                                TextEntry::make('code')
-                                    ->label('Subject Code')
-                                    ->badge()
-                                    ->icon('heroicon-o-hashtag')
-                                    ->color('primary'),
-                            ]),
-                    ]),
+                                        TextEntry::make('code')
+                                            ->label('Subject Code')
+                                            ->badge()
+                                            ->icon('heroicon-o-hashtag')
+                                            ->color('primary'),
+                                    ]),
+                            ])
+                            ->collapsible(),
 
-                Section::make('Record Information')
-                    ->description('Subject record timestamps.')
-                    ->icon('heroicon-o-information-circle')
-                    ->schema([
-                        Grid::make([
-                            'default' => 1,
-                            'sm' => 2,
-                        ])
+                        Section::make('Record Information')
+                            ->description('Subject record timestamps.')
+                            ->icon('heroicon-o-information-circle')
                             ->schema([
-                                TextEntry::make('created_at')
-                                    ->label('Created On')
-                                    ->dateTime('d M Y, h:i A')
-                                    ->placeholder('—'),
+                                Grid::make([
+                                    'default' => 1,
+                                    'sm' => 2,
+                                    'lg' => 3,
+                                ])
+                                    ->schema([
+                                        TextEntry::make('created_at')
+                                            ->label('Created On')
+                                            ->dateTime('d M Y, h:i A')
+                                            ->placeholder('—'),
 
-                                TextEntry::make('updated_at')
-                                    ->label('Last Updated')
-                                    ->dateTime('d M Y, h:i A')
-                                    ->placeholder('—'),
-                            ]),
+                                        TextEntry::make('updated_at')
+                                            ->label('Last Updated')
+                                            ->dateTime('d M Y, h:i A')
+                                            ->placeholder('—'),
+                                    ]),
+                            ])
+                            ->collapsible()
+                            ->collapsed(),
                     ])
-                    ->collapsible()
-                    ->collapsed(),
+                    ->columnSpanFull()
+                    ->collapsible(),
             ]);
     }
 }

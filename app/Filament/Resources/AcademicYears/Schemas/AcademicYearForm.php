@@ -18,43 +18,49 @@ class AcademicYearForm
     {
         return $schema
             ->components([
-                Section::make('Academic Year')
-                    ->description('Configure dates, term settings, and the active academic year.')
-                    ->icon('heroicon-o-calendar-days')
+                Section::make('Academic Year Information')
+                    ->icon('heroicon-o-academic-cap')
                     ->schema([
-                        Grid::make([
-                            'default' => 1,
-                            'sm' => 2,
-                        ])->schema([
-                            TextInput::make('name')
-                                ->label('Academic Year Name')
-                                ->placeholder('e.g. 2023-2024')
-                                ->required(),
-                            TextInput::make('settings')
-                                ->label('Settings'),
-                            DatePicker::make('start_date')
-                                ->label('Start Date')
-                                ->required(),
-                            DatePicker::make('end_date')
-                                ->label('End Date')
-                                ->required(),
-                            Select::make('status')
-                                ->label('Status')
-                                ->options(AcademicYearStatus::forFilamentSelect())
-                                ->default('upcoming')
-                                ->required(),
-                            Select::make('term_type')
-                                ->label('Term Type')
-                                ->options(AcademicTermType::forFilamentSelect())
-                                ->default('annual')
-                                ->required(),
-                            Toggle::make('is_current')
-                                ->label('Is Current Academic Year')
-                                ->required(),
-                        ]),
+                        Section::make('Academic Year')
+                            ->description('Configure dates, term settings, and the active academic year.')
+                            ->icon('heroicon-o-calendar-days')
+                            ->schema([
+                                Grid::make([
+                                    'default' => 1,
+                                    'sm' => 2,
+                                    'lg' => 3,
+                                ])->schema([
+                                    TextInput::make('name')
+                                        ->label('Academic Year Name')
+                                        ->placeholder('e.g. 2023-2024')
+                                        ->required(),
+                                    TextInput::make('settings')
+                                        ->label('Settings'),
+                                    DatePicker::make('start_date')
+                                        ->label('Start Date')
+                                        ->required(),
+                                    DatePicker::make('end_date')
+                                        ->label('End Date')
+                                        ->required(),
+                                    Select::make('status')
+                                        ->label('Status')
+                                        ->options(AcademicYearStatus::forFilamentSelect())
+                                        ->default('upcoming')
+                                        ->required(),
+                                    Select::make('term_type')
+                                        ->label('Term Type')
+                                        ->options(AcademicTermType::forFilamentSelect())
+                                        ->default('annual')
+                                        ->required(),
+                                    Toggle::make('is_current')
+                                        ->label('Is Current Academic Year')
+                                        ->required(),
+                                ]),
+                            ])
+                            ->collapsible(),
                     ])
-                    ->collapsible()
-                    ->columnSpanFull(),
+                    ->columnSpanFull()
+                    ->collapsible(),
             ]);
     }
 }

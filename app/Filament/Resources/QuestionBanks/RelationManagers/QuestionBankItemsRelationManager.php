@@ -44,113 +44,118 @@ class QuestionBankItemsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Question Details')
+            Section::make('Question Bank Item Information')
+                ->icon('heroicon-o-question-mark-circle')
                 ->schema([
-                        Select::make('question_type')
-                            ->label('Question Type')
-                            ->options(QuestionType::forFilamentSelect())
-                            ->required()
-                            ->reactive()
-                            ->afterStateUpdated(fn($state, callable $set) => $this->toggleFieldsByType($state, $set))
-                            ->default(QuestionType::MCQ->value),
+                    Section::make('Question Details')
+                        ->icon('heroicon-o-question-mark-circle')
+                        ->schema([
+                                Select::make('question_type')
+                                    ->label('Question Type')
+                                    ->options(QuestionType::forFilamentSelect())
+                                    ->required()
+                                    ->reactive()
+                                    ->afterStateUpdated(fn($state, callable $set) => $this->toggleFieldsByType($state, $set))
+                                    ->default(QuestionType::MCQ->value),
 
-                        Select::make('topic_id')
-                            ->label('Topic / Chapter')
-                            ->options(function (Get $get) {
-                                $bank = $this->getOwnerRecord();
-                                return Topic::query()
-                                    ->where('subject_id', $bank->subject_id)
-                                    ->where('branch_id', $bank->branch_id)
-                                    ->pluck('name', 'id');
-                            })
-                            ->searchable()
-                            ->preload()
-                            ->placeholder('Select topic/chapter (optional)'),
+                                Select::make('topic_id')
+                                    ->label('Topic / Chapter')
+                                    ->options(function (Get $get) {
+                                        $bank = $this->getOwnerRecord();
+                                        return Topic::query()
+                                            ->where('subject_id', $bank->subject_id)
+                                            ->where('branch_id', $bank->branch_id)
+                                            ->pluck('name', 'id');
+                                    })
+                                    ->searchable()
+                                    ->preload()
+                                    ->placeholder('Select topic/chapter (optional)'),
 
-                        Select::make('difficulty')
-                            ->label('Difficulty')
-                            ->options(DifficultyLevel::forFilamentSelect())
-                            ->required()
-                            ->default(DifficultyLevel::MEDIUM->value),
+                                Select::make('difficulty')
+                                    ->label('Difficulty')
+                                    ->options(DifficultyLevel::forFilamentSelect())
+                                    ->required()
+                                    ->default(DifficultyLevel::MEDIUM->value),
 
-                        TextInput::make('marks')
-                            ->label('Marks')
-                            ->numeric()
-                            ->minValue(1)
-                            ->maxValue(100)
-                            ->default(1)
-                            ->required(),
+                                TextInput::make('marks')
+                                    ->label('Marks')
+                                    ->numeric()
+                                    ->minValue(1)
+                                    ->maxValue(100)
+                                    ->default(1)
+                                    ->required(),
 
-                        TextInput::make('negative_marks')
-                            ->label('Negative Marks')
-                            ->numeric()
-                            ->minValue(0)
-                            ->maxValue(fn(Get $get) => $get('marks') ?? 1)
-                            ->default(0)
-                            ->step(0.25),
+                                TextInput::make('negative_marks')
+                                    ->label('Negative Marks')
+                                    ->numeric()
+                                    ->minValue(0)
+                                    ->maxValue(fn(Get $get) => $get('marks') ?? 1)
+                                    ->default(0)
+                                    ->step(0.25),
 
-                        TextInput::make('tags')
-                            ->label('Tags (comma-separated)')
-                            ->placeholder('algebra, chapter-1, quadratic-equations')
-                            ->helperText('Used for filtering and paper generation.'),
+                                TextInput::make('tags')
+                                    ->label('Tags (comma-separated)')
+                                    ->placeholder('algebra, chapter-1, quadratic-equations')
+                                    ->helperText('Used for filtering and paper generation.'),
 
-                        Textarea::make('question_text')
-                            ->label('Question Text')
-                            ->required()
-                            ->rows(3)
-                            ->columnSpanFull()
-                            ->placeholder('Enter the question...'),
+                                Textarea::make('question_text')
+                                    ->label('Question Text')
+                                    ->required()
+                                    ->rows(3)
+                                    ->placeholder('Enter the question...'),
 
-                        KeyValue::make('options')
-                            ->label('Options')
-                            ->keyLabel('Option Key (A, B, C...)')
-                            ->valueLabel('Option Text')
-                            ->addActionLabel('Add Option')
-                            ->visible(fn(Get $get) => in_array($get('question_type'), [
-                                QuestionType::MCQ->value,
-                                QuestionType::TRUE_FALSE->value,
-                                QuestionType::MATCHING->value,
-                            ]))
-                            ->columnSpanFull()
-                            ->default([
-                                'A' => '',
-                                'B' => '',
-                                'C' => '',
-                                'D' => '',
-                            ]),
+                                KeyValue::make('options')
+                                    ->label('Options')
+                                    ->keyLabel('Option Key (A, B, C...)')
+                                    ->valueLabel('Option Text')
+                                    ->addActionLabel('Add Option')
+                                    ->visible(fn(Get $get) => in_array($get('question_type'), [
+                                        QuestionType::MCQ->value,
+                                        QuestionType::TRUE_FALSE->value,
+                                        QuestionType::MATCHING->value,
+                                    ]))
+                                    ->default([
+                                        'A' => '',
+                                        'B' => '',
+                                        'C' => '',
+                                        'D' => '',
+                                    ]),
 
-                        KeyValue::make('correct_answer')
-                            ->label('Correct Answer(s)')
-                            ->keyLabel('Question Part')
-                            ->valueLabel('Answer')
-                            ->addActionLabel('Add Answer')
-                            ->required()
-                            ->columnSpanFull(),
+                                KeyValue::make('correct_answer')
+                                    ->label('Correct Answer(s)')
+                                    ->keyLabel('Question Part')
+                                    ->valueLabel('Answer')
+                                    ->addActionLabel('Add Answer')
+                                    ->required()
+                                    ->columnSpanFull(),
 
-                        Textarea::make('explanation')
-                            ->label('Explanation / Solution')
-                            ->rows(3)
-                            ->columnSpanFull()
-                            ->placeholder('Explanation shown to student after attempt (if enabled in exam settings)...'),
+                                Textarea::make('explanation')
+                                    ->label('Explanation / Solution')
+                                    ->rows(3)
+                                    ->placeholder('Explanation shown to student after attempt (if enabled in exam settings)...'),
 
-                        FileUpload::make('media')
-                            ->label('Attach Media (Image/Diagram)')
-                            ->image()
-                            ->maxSize(2048)
-                            ->directory('question-banks')
-                            ->columnSpanFull(),
+                                FileUpload::make('media')
+                                    ->label('Attach Media (Image/Diagram)')
+                                    ->image()
+                                    ->maxSize(2048)
+                                    ->directory('question-banks')
+                                    ->columnSpanFull(),
 
-                        Toggle::make('is_active')
-                            ->label('Active')
-                            ->default(true)
-                            ->helperText('Inactive questions are excluded from paper generation.'),
+                                Toggle::make('is_active')
+                                    ->label('Active')
+                                    ->default(true)
+                                    ->helperText('Inactive questions are excluded from paper generation.'),
 
-                        TextInput::make('display_order')
-                            ->label('Display Order')
-                            ->numeric()
-                            ->default(0),
+                                TextInput::make('display_order')
+                                    ->label('Display Order')
+                                    ->numeric()
+                                    ->default(0),
 
-                ]),
+                        ])
+                        ->collapsible(),
+                ])
+                ->columnSpanFull()
+                ->collapsible(),
         ]);
     }
 

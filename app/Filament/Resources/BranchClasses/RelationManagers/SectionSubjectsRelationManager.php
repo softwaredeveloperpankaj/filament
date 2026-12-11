@@ -12,6 +12,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Section as SchemaSection;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -50,29 +51,45 @@ class SectionSubjectsRelationManager extends RelationManager
     {
         return $schema
             ->components([
-                Select::make('section_id')
-                    ->label('Section')
-                    ->options(fn () => Section::where('branch_id', $this->getOwnerRecord()->branch_id)
-                        ->pluck('name', 'id'))
-                    ->required(),
+                SchemaSection::make('Section Subject Assignment')
+                    ->icon('heroicon-o-academic-cap')
+                    ->schema([
+                        SchemaSection::make('Subject & Teacher')
+                            ->icon('heroicon-o-academic-cap')
+                            ->schema([
+                                Select::make('section_id')
+                                    ->label('Section')
+                                    ->options(fn () => Section::where('branch_id', $this->getOwnerRecord()->branch_id)
+                                        ->pluck('name', 'id'))
+                                    ->required(),
 
-                Select::make('subject_id')
-                    ->label('Subject')
-                    ->options(fn () => Subject::where('branch_id', $this->getOwnerRecord()->branch_id)
-                        ->pluck('name', 'id'))
-                    ->required(),
+                                Select::make('subject_id')
+                                    ->label('Subject')
+                                    ->options(fn () => Subject::where('branch_id', $this->getOwnerRecord()->branch_id)
+                                        ->pluck('name', 'id'))
+                                    ->required(),
 
-                Select::make('teacher_profile_id')
-                    ->label('Teacher')
-                    ->options(fn () => TeacherProfile::where('branch_id', $this->getOwnerRecord()->branch_id)
-                        ->with('user')->get()->pluck('user.name', 'id'))
-                    ->nullable(),
+                                Select::make('teacher_profile_id')
+                                    ->label('Teacher')
+                                    ->options(fn () => TeacherProfile::where('branch_id', $this->getOwnerRecord()->branch_id)
+                                        ->with('user')->get()->pluck('user.name', 'id'))
+                                    ->nullable(),
 
-                Hidden::make('branch_id')
-                    ->default(fn () => $this->getOwnerRecord()->branch_id),
+                                Hidden::make('branch_id')
+                                    ->default(fn () => $this->getOwnerRecord()->branch_id),
 
-                Hidden::make('branch_class_id')
-                    ->default(fn () => $this->getOwnerRecord()->id),
+                                Hidden::make('branch_class_id')
+                                    ->default(fn () => $this->getOwnerRecord()->id),
+                            ])
+                            ->columns([
+                                'default' => 1,
+                                'sm' => 2,
+                                'lg' => 3,
+                            ])
+                            ->collapsible(),
+                    ])
+                    ->columnSpanFull()
+                    ->collapsible(),
             ]);
     }    
 }

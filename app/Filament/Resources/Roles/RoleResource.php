@@ -50,9 +50,11 @@ class RoleResource extends Resource
     {
         return $schema
             ->components([
-                Grid::make()
+                Section::make('Role Information')
+                    ->icon('heroicon-o-shield-check')
                     ->schema([
-                        Section::make()
+                        Section::make('Role Details')
+                            ->icon('heroicon-o-identification')
                             ->schema([
                                 TextInput::make('name')
                                     ->label(__('filament-shield::filament-shield.field.name'))
@@ -81,13 +83,21 @@ class RoleResource extends Resource
 
                             ])
                             ->columns([
+                                'default' => 1,
                                 'sm' => 2,
                                 'lg' => 3,
                             ])
-                            ->columnSpanFull(),
+                            ->collapsible(),
+
+                        Section::make('Permissions')
+                            ->icon('heroicon-o-lock-closed')
+                            ->schema([
+                                static::getShieldFormComponents(),
+                            ])
+                            ->collapsible(),
                     ])
-                    ->columnSpanFull(),
-                static::getShieldFormComponents(),
+                    ->columnSpanFull()
+                    ->collapsible(),
             ]);
     }
 

@@ -187,221 +187,240 @@ class ExamScheduleForm
     public static function configure(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Exam Reference')
+            Section::make('Exam Schedule Information')
+                ->icon('heroicon-o-calendar-days')
                 ->schema([
-                    Select::make('exam_id')
-                        ->label('Exam')
-                        ->options(fn () => self::examOptionsQuery(Auth::user()?->branch_id)
-                            // ->with('branchClass')
-                            ->get()
-                            ->mapWithKeys(fn ($exam) => [
-                                $exam->id => "{$exam->name}",
-                            ]))
-                        ->searchable()
-                        ->preload()
-                        ->required()
-                        ->live()
-                        ->afterStateUpdated(function (Set $set, Get $get) {
-                            $exam = Exam::find($get('exam_id'));
+                    Section::make('Exam Reference')
+                        ->icon('heroicon-o-academic-cap')
+                        ->columns([
+                            'default' => 1,
+                            'sm' => 2,
+                            'lg' => 2,
+                        ])
+                        ->schema([
+                            Select::make('exam_id')
+                                ->label('Exam')
+                                ->options(fn () => self::examOptionsQuery(Auth::user()?->branch_id)
+                                    // ->with('branchClass')
+                                    ->get()
+                                    ->mapWithKeys(fn ($exam) => [
+                                        $exam->id => "{$exam->name}",
+                                    ]))
+                                ->searchable()
+                                ->preload()
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(function (Set $set, Get $get) {
+                                    $exam = Exam::find($get('exam_id'));
 
-                            $set('branch_class_id', $exam?->branch_class_id);
-                            $set('section_id', $exam?->section_id);
-                            $set('exam_subject_id', null);
-                        }),
+                                    $set('branch_class_id', $exam?->branch_class_id);
+                                    $set('section_id', $exam?->section_id);
+                                    $set('exam_subject_id', null);
+                                }),
 
-                    Select::make('branch_class_id')
-                        ->label('Class')
-                        ->options(function (Get $get) {
-                            $exam = Exam::find($get('exam_id'));
-                            return BranchClass::query()
-                                ->where('branch_id', $exam?->branch_id)
-                                ->pluck('name', 'id')
-                                ->all();
-                        })
-                        ->searchable()
-                        ->preload()
-                        ->required()
-                        ->live()
-                        ->afterStateUpdated(fn (Set $set) => $set('section_id', null)),
+                            Select::make('branch_class_id')
+                                ->label('Class')
+                                ->options(function (Get $get) {
+                                    $exam = Exam::find($get('exam_id'));
+                                    return BranchClass::query()
+                                        ->where('branch_id', $exam?->branch_id)
+                                        ->pluck('name', 'id')
+                                        ->all();
+                                })
+                                ->searchable()
+                                ->preload()
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(fn (Set $set) => $set('section_id', null)),
 
-                    Select::make('section_id')
-                        ->label('Section')
-                        ->options(fn (Get $get) => $get('branch_class_id')
-                            ? ClassSection::query()
-                                ->where('branch_class_id', $get('branch_class_id'))
-                                ->with('section')
-                                ->get()
-                                ->pluck('section.name', 'section_id')
-                            : [])
-                        ->searchable()
-                        ->preload()
-                        ->required()
-                        ->live()
-                        ->afterStateUpdated(fn (Set $set) => $set('exam_subject_id', null)),
+                            Select::make('section_id')
+                                ->label('Section')
+                                ->options(fn (Get $get) => $get('branch_class_id')
+                                    ? ClassSection::query()
+                                        ->where('branch_class_id', $get('branch_class_id'))
+                                        ->with('section')
+                                        ->get()
+                                        ->pluck('section.name', 'section_id')
+                                    : [])
+                                ->searchable()
+                                ->preload()
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(fn (Set $set) => $set('exam_subject_id', null)),
 
-                    Select::make('exam_subject_id')
-                        ->label('Subject')
-                        ->options(function (Get $get) {
-                            $examId = $get('exam_id');
-                            $branchClassId = $get('branch_class_id');
-                            $sectionId = $get('section_id');
+                            Select::make('exam_subject_id')
+                                ->label('Subject')
+                                ->options(function (Get $get) {
+                                    $examId = $get('exam_id');
+                                    $branchClassId = $get('branch_class_id');
+                                    $sectionId = $get('section_id');
 
-                            if (! $examId || ! $branchClassId || ! $sectionId) {
-                                return [];
-                            }
+                                    if (! $examId || ! $branchClassId || ! $sectionId) {
+                                        return [];
+                                    }
 
-                            return ExamSubject::query()
-                                ->where('exam_id', $examId)
-                                ->where('branch_class_id', $branchClassId)
-                                ->where('section_id', $sectionId)
-                                ->with('subject')
-                                ->get()
-                                ->mapWithKeys(fn ($examSubject) => [
-                                    $examSubject->id => $examSubject->subject
-                                        ? $examSubject->subject->name . ' (' . $examSubject->subject->code . ')'
-                                        : 'Unknown Subject',
-                                ])
-                                ->all();
-                        })
-                        ->searchable()
-                        ->preload()
-                        ->required()
-                        ->live()
-                        ->afterStateUpdated(function (Get $get, Set $set) {
-                            $examSubject = ExamSubject::with('exam')->find($get('exam_subject_id'));
+                                    return ExamSubject::query()
+                                        ->where('exam_id', $examId)
+                                        ->where('branch_class_id', $branchClassId)
+                                        ->where('section_id', $sectionId)
+                                        ->with('subject')
+                                        ->get()
+                                        ->mapWithKeys(fn ($examSubject) => [
+                                            $examSubject->id => $examSubject->subject
+                                                ? $examSubject->subject->name . ' (' . $examSubject->subject->code . ')'
+                                                : 'Unknown Subject',
+                                        ])
+                                        ->all();
+                                })
+                                ->searchable()
+                                ->preload()
+                                ->required()
+                                ->live()
+                                ->afterStateUpdated(function (Get $get, Set $set) {
+                                    $examSubject = ExamSubject::with('exam')->find($get('exam_subject_id'));
 
-                            if (! $examSubject) {
-                                return;
-                            }
+                                    if (! $examSubject) {
+                                        return;
+                                    }
 
-                            $exam = $examSubject->exam;
-                            $set('exam_date', $exam?->start_date?->toDateString());
-                            $set('start_time', $exam?->start_time?->format('H:i'));
+                                    $exam = $examSubject->exam;
+                                    $set('exam_date', $exam?->start_date?->toDateString());
+                                    $set('start_time', $exam?->start_time?->format('H:i'));
 
-                            if ($examSubject->duration_minutes && $exam?->start_time) {
-                                $set(
-                                    'end_time',
-                                    $exam->start_time->copy()->addMinutes((int) $examSubject->duration_minutes)->format('H:i')
-                                );
-                            }
-                        }),
-                ]),
+                                    if ($examSubject->duration_minutes && $exam?->start_time) {
+                                        $set(
+                                            'end_time',
+                                            $exam->start_time->copy()->addMinutes((int) $examSubject->duration_minutes)->format('H:i')
+                                        );
+                                    }
+                                }),
+                        ])
+                        ->collapsible(),
 
-            Section::make('Schedule Details')
-                ->schema([
-                    DatePicker::make('exam_date')
-                        ->label('Exam Date')
-                        ->required()
-                        ->native(false)
-                        ->displayFormat('d M Y')
-                        ->minDate(fn (Get $get) => Exam::find($get('exam_id'))?->start_date)
-                        ->maxDate(fn (Get $get) => Exam::find($get('exam_id'))?->end_date),
+                    Section::make('Schedule Details')
+                        ->icon('heroicon-o-calendar-days')
+                        ->columns([
+                            'default' => 1,
+                            'sm' => 2,
+                            'lg' => 2,
+                        ])
+                        ->schema([
+                            DatePicker::make('exam_date')
+                                ->label('Exam Date')
+                                ->required()
+                                ->native(false)
+                                ->displayFormat('d M Y')
+                                ->minDate(fn (Get $get) => Exam::find($get('exam_id'))?->start_date)
+                                ->maxDate(fn (Get $get) => Exam::find($get('exam_id'))?->end_date),
 
-                    Select::make('room_number')
-                        ->label('Room Number')
-                        ->options(RoomNumber::forFilamentSelect())
-                        ->searchable()
-                        ->preload()
-                        ->required()
-                        ->live()
-                        ->helperText('Independent exams cannot overlap in the same room.')
-                        ->rules(fn (Get $get): array => [
-                            function (string $attribute, $value, Closure $fail) use ($get): void {
-                                $message = self::getScheduleConflictMessage(
+                            Select::make('room_number')
+                                ->label('Room Number')
+                                ->options(RoomNumber::forFilamentSelect())
+                                ->searchable()
+                                ->preload()
+                                ->required()
+                                ->live()
+                                ->helperText('Independent exams cannot overlap in the same room.')
+                                ->rules(fn (Get $get): array => [
+                                    function (string $attribute, $value, Closure $fail) use ($get): void {
+                                        $message = self::getScheduleConflictMessage(
+                                            $get('exam_id'),
+                                            $get('exam_date'),
+                                            $get('start_time'),
+                                            $get('end_time'),
+                                            $get('branch_class_id'),
+                                            $get('section_id'),
+                                            $get('exam_subject_id'),
+                                            $value,
+                                            $get('invigilator_id'),
+                                            'room',
+                                            $get('id')
+                                        );
+
+                                        if ($message) {
+                                            $fail($message);
+                                        }
+                                    },
+                                ]),
+
+                            TimePicker::make('start_time')
+                                ->label('Start Time')
+                                ->required()
+                                ->seconds(false)
+                                ->live()
+                                ->rules(fn (Get $get): array => [
+                                    function (string $attribute, $value, Closure $fail) use ($get): void {
+                                        if (
+                                            filled($value) &&
+                                            filled($get('end_time')) &&
+                                            self::timeToMinutes($value) >= self::timeToMinutes($get('end_time'))
+                                        ) {
+                                            $fail('Start time must be earlier than end time.');
+                                        }
+                                    },
+                                ]),
+
+                            TimePicker::make('end_time')
+                                ->label('End Time')
+                                ->required()
+                                ->seconds(false)
+                                ->live()
+                                ->after('start_time')
+                                ->rules(fn (Get $get): array => [
+                                    function (string $attribute, $value, Closure $fail) use ($get): void {
+                                        if (
+                                            filled($value) &&
+                                            filled($get('start_time')) &&
+                                            self::timeToMinutes($value) <= self::timeToMinutes($get('start_time'))
+                                        ) {
+                                            $fail('End time must be later than start time.');
+                                        }
+                                    },
+                                ]),
+
+                            Select::make('invigilator_id')
+                                ->label('Invigilator')
+                                ->options(fn (Get $get) => self::invigilatorOptionsQuery(
                                     $get('exam_id'),
-                                    $get('exam_date'),
-                                    $get('start_time'),
-                                    $get('end_time'),
-                                    $get('branch_class_id'),
-                                    $get('section_id'),
-                                    $get('exam_subject_id'),
-                                    $value,
-                                    $get('invigilator_id'),
-                                    'room',
-                                    $get('id')
-                                );
+                                    Auth::user()?->branch_id
+                                )
+                                    ->whereHas('roles', fn ($q) => $q->whereIn('name', ['teacher', 'principal']))
+                                    ->pluck('name', 'id'))
+                                ->searchable()
+                                ->preload()
+                                ->live()
+                                ->placeholder('Select invigilator')
+                                ->rules(fn (Get $get): array => [
+                                    function (string $attribute, $value, Closure $fail) use ($get): void {
+                                        $message = self::getScheduleConflictMessage(
+                                            $get('exam_id'),
+                                            $get('exam_date'),
+                                            $get('start_time'),
+                                            $get('end_time'),
+                                            $get('branch_class_id'),
+                                            $get('section_id'),
+                                            $get('exam_subject_id'),
+                                            $get('room_number'),
+                                            $value,
+                                            'invigilator',
+                                            $get('id')
+                                        );
 
-                                if ($message) {
-                                    $fail($message);
-                                }
-                            },
-                        ]),
+                                        if ($message) {
+                                            $fail($message);
+                                        }
+                                    },
+                                ]),
 
-                    TimePicker::make('start_time')
-                        ->label('Start Time')
-                        ->required()
-                        ->seconds(false)
-                        ->live()
-                        ->rules(fn (Get $get): array => [
-                            function (string $attribute, $value, Closure $fail) use ($get): void {
-                                if (
-                                    filled($value) &&
-                                    filled($get('end_time')) &&
-                                    self::timeToMinutes($value) >= self::timeToMinutes($get('end_time'))
-                                ) {
-                                    $fail('Start time must be earlier than end time.');
-                                }
-                            },
-                        ]),
-
-                    TimePicker::make('end_time')
-                        ->label('End Time')
-                        ->required()
-                        ->seconds(false)
-                        ->live()
-                        ->after('start_time')
-                        ->rules(fn (Get $get): array => [
-                            function (string $attribute, $value, Closure $fail) use ($get): void {
-                                if (
-                                    filled($value) &&
-                                    filled($get('start_time')) &&
-                                    self::timeToMinutes($value) <= self::timeToMinutes($get('start_time'))
-                                ) {
-                                    $fail('End time must be later than start time.');
-                                }
-                            },
-                        ]),
-
-                    Select::make('invigilator_id')
-                        ->label('Invigilator')
-                        ->options(fn (Get $get) => self::invigilatorOptionsQuery(
-                            $get('exam_id'),
-                            Auth::user()?->branch_id
-                        )
-                            ->whereHas('roles', fn ($q) => $q->whereIn('name', ['teacher', 'principal']))
-                            ->pluck('name', 'id'))
-                        ->searchable()
-                        ->preload()
-                        ->live()
-                        ->placeholder('Select invigilator')
-                        ->rules(fn (Get $get): array => [
-                            function (string $attribute, $value, Closure $fail) use ($get): void {
-                                $message = self::getScheduleConflictMessage(
-                                    $get('exam_id'),
-                                    $get('exam_date'),
-                                    $get('start_time'),
-                                    $get('end_time'),
-                                    $get('branch_class_id'),
-                                    $get('section_id'),
-                                    $get('exam_subject_id'),
-                                    $get('room_number'),
-                                    $value,
-                                    'invigilator',
-                                    $get('id')
-                                );
-
-                                if ($message) {
-                                    $fail($message);
-                                }
-                            },
-                        ]),
-
-                    Textarea::make('instructions')
-                        ->label('Subject-Specific Instructions')
-                        ->rows(3)
-                        ->columnSpanFull()
-                        ->placeholder('Additional instructions for this subject...'),
-                ]),
+                            Textarea::make('instructions')
+                                ->label('Subject-Specific Instructions')
+                                ->rows(3)
+                                ->placeholder('Additional instructions for this subject...'),
+                        ])
+                        ->collapsible(),
+                ])
+                ->columnSpanFull()
+                ->collapsible(),
         ]);
     }
 }

@@ -34,118 +34,134 @@ class ExamSubjectsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-                    Select::make('branch_class_id')
-                        ->label('Class')
-                        ->options(fn () => BranchClass::query()
-                            ->where('branch_id', $this->getOwnerRecord()?->branch_id)
-                            ->pluck('name', 'id'))
-                        ->searchable()
-                        ->preload()
-                        ->default(fn () => $this->getOwnerRecord()?->branch_class_id)
-                        ->required()
-                        ->reactive()
-                        ->afterStateUpdated(fn (Set $set) => $set('section_id', null)),
+            Section::make('Exam Subject Information')
+                ->icon('heroicon-o-academic-cap')
+                ->schema([
+                    Section::make('Subject Details')
+                        ->icon('heroicon-o-academic-cap')
+                        ->schema([
+                            Select::make('branch_class_id')
+                                ->label('Class')
+                                ->options(fn () => BranchClass::query()
+                                    ->where('branch_id', $this->getOwnerRecord()?->branch_id)
+                                    ->pluck('name', 'id'))
+                                ->searchable()
+                                ->preload()
+                                ->default(fn () => $this->getOwnerRecord()?->branch_class_id)
+                                ->required()
+                                ->reactive()
+                                ->afterStateUpdated(fn (Set $set) => $set('section_id', null)),
 
-                    Select::make('section_id')
-                        ->label('Section')
-                        ->options(fn (Get $get) => $get('branch_class_id')
-                            ? ClassSection::query()
-                                ->where('branch_class_id', $get('branch_class_id'))
-                                ->with('section')
-                                ->get()
-                                ->pluck('section.name', 'section_id')
-                            : [])
-                        ->searchable()
-                        ->preload()
-                        ->default(fn () => $this->getOwnerRecord()?->section_id)
-                        ->required(),
+                            Select::make('section_id')
+                                ->label('Section')
+                                ->options(fn (Get $get) => $get('branch_class_id')
+                                    ? ClassSection::query()
+                                        ->where('branch_class_id', $get('branch_class_id'))
+                                        ->with('section')
+                                        ->get()
+                                        ->pluck('section.name', 'section_id')
+                                    : [])
+                                ->searchable()
+                                ->preload()
+                                ->default(fn () => $this->getOwnerRecord()?->section_id)
+                                ->required(),
 
-                    Select::make('subject_id')
-                        ->label('Subject')
-                        ->options(function (Get $get) {
-                            $branchClassId = $get('branch_class_id');
-                            $sectionId = $get('section_id');
+                            Select::make('subject_id')
+                                ->label('Subject')
+                                ->options(function (Get $get) {
+                                    $branchClassId = $get('branch_class_id');
+                                    $sectionId = $get('section_id');
 
-                            return Subject::query()
-                                ->when($branchClassId, fn ($query) => $query->whereHas('sectionSubjects', function ($sectionSubjectQuery) use ($branchClassId, $sectionId) {
-                                    $sectionSubjectQuery->where('branch_class_id', $branchClassId)
-                                        ->when($sectionId, fn ($query) => $query->where('section_id', $sectionId));
-                                }))
-                                ->where('branch_id', $this->getOwnerRecord()?->branch_id)
-                                ->orderBy('name')
-                                ->get()
-                                ->mapWithKeys(fn ($subject) => [$subject->id => "{$subject->name} ({$subject->code})"])
-                                ->all();
-                        })
-                        ->searchable()
-                        ->preload()
-                        ->required()
-                        ->disableOptionWhen(fn($value) => $this->getOwnerRecord()
-                            ->subjects()
-                            ->where('subject_id', $value)
-                            ->exists()),
+                                    return Subject::query()
+                                        ->when($branchClassId, fn ($query) => $query->whereHas('sectionSubjects', function ($sectionSubjectQuery) use ($branchClassId, $sectionId) {
+                                            $sectionSubjectQuery->where('branch_class_id', $branchClassId)
+                                                ->when($sectionId, fn ($query) => $query->where('section_id', $sectionId));
+                                        }))
+                                        ->where('branch_id', $this->getOwnerRecord()?->branch_id)
+                                        ->orderBy('name')
+                                        ->get()
+                                        ->mapWithKeys(fn ($subject) => [$subject->id => "{$subject->name} ({$subject->code})"])
+                                        ->all();
+                                })
+                                ->searchable()
+                                ->preload()
+                                ->required()
+                                ->disableOptionWhen(fn($value) => $this->getOwnerRecord()
+                                    ->subjects()
+                                    ->where('subject_id', $value)
+                                    ->exists()),
 
-                    TextInput::make('max_marks')
-                        ->label('Max Marks')
-                        ->numeric()
-                        ->minValue(1)
-                        ->maxValue(1000)
-                        ->default(100)
-                        ->required(),
+                            TextInput::make('max_marks')
+                                ->label('Max Marks')
+                                ->numeric()
+                                ->minValue(1)
+                                ->maxValue(1000)
+                                ->default(100)
+                                ->required(),
 
-                    TextInput::make('pass_marks')
-                        ->label('Pass Marks')
-                        ->numeric()
-                        ->minValue(0)
-                        ->maxValue(fn($get) => $get('max_marks') ?? 100)
-                        ->default(fn($get) => round(($get('max_marks') ?? 100) * 0.33))
-                        ->required(),
+                            TextInput::make('pass_marks')
+                                ->label('Pass Marks')
+                                ->numeric()
+                                ->minValue(0)
+                                ->maxValue(fn($get) => $get('max_marks') ?? 100)
+                                ->default(fn($get) => round(($get('max_marks') ?? 100) * 0.33))
+                                ->required(),
 
-                    TextInput::make('theory_marks')
-                        ->label('Theory Marks')
-                        ->numeric()
-                        ->minValue(0)
-                        ->maxValue(fn($get) => $get('max_marks') ?? 100)
-                        ->default(fn($get) => round(($get('max_marks') ?? 100) * 0.8))
-                        ->required(),
+                            TextInput::make('theory_marks')
+                                ->label('Theory Marks')
+                                ->numeric()
+                                ->minValue(0)
+                                ->maxValue(fn($get) => $get('max_marks') ?? 100)
+                                ->default(fn($get) => round(($get('max_marks') ?? 100) * 0.8))
+                                ->required(),
 
-                    TextInput::make('practical_marks')
-                        ->label('Practical Marks')
-                        ->numeric()
-                        ->minValue(0)
-                        ->maxValue(fn($get) => $get('max_marks') ?? 100)
-                        ->default(fn($get) => round(($get('max_marks') ?? 100) * 0.2))
-                        ->required(),
+                            TextInput::make('practical_marks')
+                                ->label('Practical Marks')
+                                ->numeric()
+                                ->minValue(0)
+                                ->maxValue(fn($get) => $get('max_marks') ?? 100)
+                                ->default(fn($get) => round(($get('max_marks') ?? 100) * 0.2))
+                                ->required(),
 
-                    TextInput::make('duration_minutes')
-                        ->label('Duration (minutes)')
-                        ->numeric()
-                        ->minValue(15)
-                        ->maxValue(480)
-                        ->default(180)
-                        ->required(),
+                            TextInput::make('duration_minutes')
+                                ->label('Duration (minutes)')
+                                ->numeric()
+                                ->minValue(15)
+                                ->maxValue(480)
+                                ->default(180)
+                                ->required(),
 
-                    KeyValue::make('paper_structure')
-                        ->label('Paper Structure')
-                        ->keyLabel('Question Type')
-                        ->valueLabel('Marks')
-                        ->addActionLabel('Add Section')
-                        ->default([
-                            'mcq' => 20,
-                            'short_answer' => 30,
-                            'long_answer' => 50,
+                            KeyValue::make('paper_structure')
+                                ->label('Paper Structure')
+                                ->keyLabel('Question Type')
+                                ->valueLabel('Marks')
+                                ->addActionLabel('Add Section')
+                                ->default([
+                                    'mcq' => 20,
+                                    'short_answer' => 30,
+                                    'long_answer' => 50,
+                                ])
+                                ->columnSpanFull(),
+
+                            TextInput::make('display_order')
+                                ->label('Display Order')
+                                ->numeric()
+                                ->default(0),
+
+                            Toggle::make('is_graded')
+                                ->label('Graded Subject')
+                                ->default(true)
+                                ->columnSpanFull(),
                         ])
-                        ->columnSpanFull(),
-
-                    TextInput::make('display_order')
-                        ->label('Display Order')
-                        ->numeric()
-                        ->default(0),
-
-                    Toggle::make('is_graded')
-                        ->label('Graded Subject')
-                        ->default(true)
-                        ->columnSpanFull(),
+                        ->columns([
+                            'default' => 1,
+                            'sm' => 2,
+                            'lg' => 3,
+                        ])
+                        ->collapsible(),
+                ])
+                ->columnSpanFull()
+                ->collapsible(),
         ]);
     }
 

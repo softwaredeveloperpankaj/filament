@@ -36,56 +36,69 @@ class ExamStudentEntriesRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            FilamentSection::make('Student Enrollment')
+            FilamentSection::make('Exam Student Entry')
+                ->icon('heroicon-o-user-group')
                 ->schema([
-                    Select::make('student_id')
-                        ->label('Student')
-                        ->options(fn() => Student::query()
-                            ->where('branch_id', $this->getOwnerRecord()->branch_id)
-                            ->where('branch_class_id', $this->getOwnerRecord()->branch_class_id)
-                            ->where('section_id', $this->getOwnerRecord()->section_id)
-                            ->whereDoesntHave('examEntries', fn($query) => $query->where('exam_id', $this->getOwnerRecord()->id))
-                            ->get()
-                            ->mapWithKeys(fn(Student $student) => [$student->id => $student->name])
-                            ->all())
-                        ->searchable()
-                        ->preload()
-                        ->required()
-                        ->reactive()
-                        ->afterStateUpdated(function ($state, callable $set) {
-                            if (blank($state)) {
-                                return;
-                            }
+                    FilamentSection::make('Student Enrollment')
+                        ->icon('heroicon-o-user-group')
+                        ->columns([
+                            'default' => 1,
+                            'sm' => 2,
+                            'lg' => 3,
+                        ])
+                        ->schema([
+                            Select::make('student_id')
+                                ->label('Student')
+                                ->options(fn() => Student::query()
+                                    ->where('branch_id', $this->getOwnerRecord()->branch_id)
+                                    ->where('branch_class_id', $this->getOwnerRecord()->branch_class_id)
+                                    ->where('section_id', $this->getOwnerRecord()->section_id)
+                                    ->whereDoesntHave('examEntries', fn($query) => $query->where('exam_id', $this->getOwnerRecord()->id))
+                                    ->get()
+                                    ->mapWithKeys(fn(Student $student) => [$student->id => $student->name])
+                                    ->all())
+                                ->searchable()
+                                ->preload()
+                                ->required()
+                                ->reactive()
+                                ->afterStateUpdated(function ($state, callable $set) {
+                                    if (blank($state)) {
+                                        return;
+                                    }
 
-                            $student = Student::query()->find($state);
-                            if ($student) {
-                                $set('roll_no', $student->roll_no);
-                                $set('section_id', $student->section_id);
-                            }
-                        }),
+                                    $student = Student::query()->find($state);
+                                    if ($student) {
+                                        $set('roll_no', $student->roll_no);
+                                        $set('section_id', $student->section_id);
+                                    }
+                                }),
 
-                    TextInput::make('roll_no')
-                        ->label('Roll No')
-                        ->required()
-                        ->maxLength(20),
+                            TextInput::make('roll_no')
+                                ->label('Roll No')
+                                ->required()
+                                ->maxLength(20),
 
-                    Select::make('section_id')
-                        ->label('Section')
-                        ->options(fn() => ClassSection::query()
-                            ->where('branch_class_id', $this->getOwnerRecord()->branch_class_id)
-                            ->with('section')
-                            ->get()
-                            ->pluck('section.name', 'section_id'))
-                        ->searchable()
-                        ->preload()
-                        ->required(),
+                            Select::make('section_id')
+                                ->label('Section')
+                                ->options(fn() => ClassSection::query()
+                                    ->where('branch_class_id', $this->getOwnerRecord()->branch_class_id)
+                                    ->with('section')
+                                    ->get()
+                                    ->pluck('section.name', 'section_id'))
+                                ->searchable()
+                                ->preload()
+                                ->required(),
 
-                    Select::make('status')
-                        ->label('Status')
-                        ->options(ExamEntryStatus::forFilamentSelect())
-                        ->default(ExamEntryStatus::ENROLLED)
-                        ->required(),
-                ]),
+                            Select::make('status')
+                                ->label('Status')
+                                ->options(ExamEntryStatus::forFilamentSelect())
+                                ->default(ExamEntryStatus::ENROLLED)
+                                ->required(),
+                        ])
+                        ->collapsible(),
+                ])
+                ->columnSpanFull()
+                ->collapsible(),
         ]);
     }
 

@@ -15,30 +15,45 @@ class ExportForm
     {
         return $schema
             ->components([
-                Section::make('Export Details')
-                    ->description('Review the destination, exporter, and completion time.')
+                Section::make('Export Information')
                     ->icon('heroicon-o-arrow-up-tray')
                     ->schema([
-                        Grid::make(['default' => 1, 'sm' => 2])->schema([
-                            DateTimePicker::make('completed_at'),
-                            TextInput::make('file_disk')->required(),
-                            TextInput::make('file_name'),
-                            TextInput::make('exporter')->required(),
-                            Select::make('user_id')->relationship('user', 'name')->required(),
-                        ]),
+                        Section::make('Export Details')
+                            ->description('Review the destination, exporter, and completion time.')
+                            ->icon('heroicon-o-arrow-up-tray')
+                            ->schema([
+                                Grid::make([
+                                    'default' => 1,
+                                    'sm' => 2,
+                                    'lg' => 3,
+                                ])->schema([
+                                    DateTimePicker::make('completed_at'),
+                                    TextInput::make('file_disk')->required(),
+                                    TextInput::make('file_name'),
+                                    TextInput::make('exporter')->required(),
+                                    Select::make('user_id')->relationship('user', 'name')->required(),
+                                ]),
+                            ])
+                            ->collapsible(),
+
+                        Section::make('Export Statistics')
+                            ->description('Processing totals for this export job.')
+                            ->icon('heroicon-o-chart-bar')
+                            ->schema([
+                                Grid::make([
+                                    'default' => 1,
+                                    'sm' => 2,
+                                    'lg' => 3,
+                                ])->schema([
+                                    TextInput::make('processed_rows')->required()->numeric()->default(0),
+                                    TextInput::make('total_rows')->required()->numeric(),
+                                    TextInput::make('successful_rows')->required()->numeric()->default(0),
+                                ]),
+                            ])
+                            ->collapsible(),
                     ])
-                    ->collapsible()->columnSpanFull(),
-                Section::make('Export Statistics')
-                    ->description('Processing totals for this export job.')
-                    ->icon('heroicon-o-chart-bar')
-                    ->schema([
-                        Grid::make(['default' => 1, 'sm' => 3])->schema([
-                            TextInput::make('processed_rows')->required()->numeric()->default(0),
-                            TextInput::make('total_rows')->required()->numeric(),
-                            TextInput::make('successful_rows')->required()->numeric()->default(0),
-                        ]),
-                    ])
-                    ->collapsible()->columnSpanFull(),
+                    ->columnSpanFull()
+                    ->collapsible(),
             ]);
     }
 }

@@ -10,6 +10,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Section as SchemaSection;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -28,28 +29,44 @@ class ClassSectionsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            Hidden::make('branch_id')
-                ->default(fn () => $this->getOwnerRecord()->branch_id),
+            SchemaSection::make('Class Section Assignment')
+                ->icon('heroicon-o-rectangle-group')
+                ->schema([
+                    SchemaSection::make('Section Details')
+                        ->icon('heroicon-o-rectangle-group')
+                        ->schema([
+                            Hidden::make('branch_id')
+                                ->default(fn () => $this->getOwnerRecord()->branch_id),
 
-            Select::make('section_id')
-                ->label('Section')
-                ->required()
-                ->searchable()
-                ->preload()
-                ->options(function (): array {
-                    $ownerRecord = $this->getOwnerRecord();
+                            Select::make('section_id')
+                                ->label('Section')
+                                ->required()
+                                ->searchable()
+                                ->preload()
+                                ->options(function (): array {
+                                    $ownerRecord = $this->getOwnerRecord();
 
-                    $usedSectionIds = $ownerRecord->classSections()
-                        ->pluck('section_id')
-                        ->all();
+                                    $usedSectionIds = $ownerRecord->classSections()
+                                        ->pluck('section_id')
+                                        ->all();
 
-                    return Section::query()
-                        ->where('branch_id', $ownerRecord->branch_id)
-                        ->whereNotIn('id', $usedSectionIds)
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all();
-                }),
+                                    return Section::query()
+                                        ->where('branch_id', $ownerRecord->branch_id)
+                                        ->whereNotIn('id', $usedSectionIds)
+                                        ->orderBy('name')
+                                        ->pluck('name', 'id')
+                                        ->all();
+                                }),
+                        ])
+                        ->columns([
+                            'default' => 1,
+                            'sm' => 2,
+                            'lg' => 3,
+                        ])
+                        ->collapsible(),
+                ])
+                ->columnSpanFull()
+                ->collapsible(),
         ]);
     }
 
