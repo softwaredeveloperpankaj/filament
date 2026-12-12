@@ -27,6 +27,7 @@ class StudentsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->recordClasses(fn (Student $record): ?string => $record->trashed() ? 'student-row-trashed' : null)
             ->columns([
                 TextColumn::make('id')
                     ->label('ID')
@@ -104,9 +105,15 @@ class StudentsTable
                 ActionGroup::make([
                     ViewAction::make(),
                     EditAction::make(),
-                    DeleteAction::make(),
-                    RestoreAction::make(),
-                    ForceDeleteAction::make(),
+                    DeleteAction::make()
+                        ->requiresConfirmation()
+                        ->modalHeading(fn (Student $record): string => "Delete {$record->name} (Roll #{$record->roll_no})?")
+                        ->modalDescription('This student’s roll number will be reserved for restore.')
+                        ->modalSubmitActionLabel('Delete student'),
+                    RestoreAction::make()
+                        ->modalDescription('The student will keep their reserved roll number if one is available.'),
+                    ForceDeleteAction::make()
+                        ->modalDescription('Permanently deleting this student also deletes their exam entries and dependent exam records.'),
                 ]),
             ])
             ->recordActionsColumnLabel('Actions')
@@ -130,7 +137,11 @@ class StudentsTable
                         }),
 
                     RestoreBulkAction::make(),
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->requiresConfirmation()
+                        ->modalHeading('Delete selected students?')
+                        ->modalDescription('The selected students’ roll numbers will be reserved for restore.')
+                        ->modalSubmitActionLabel('Yes, delete selected'),
                 ]),
             ]);
     }

@@ -106,7 +106,7 @@ class ExamResultsRelationManager extends RelationManager
                     ->sortable()
                     ->weight('medium'),
 
-                TextColumn::make('student.roll_no')
+                TextColumn::make('entry.roll_no')
                     ->label('Roll No')
                     ->badge()
                     ->color('gray'),

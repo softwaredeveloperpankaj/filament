@@ -12,3 +12,11 @@
 @source '../../resources/views/filament/**/*.blade.php';
 @source '../../app/Filament/**/*.php';
 @source '../../vendor/filament/**/*.blade.php';
+
+.fi-ta-row.student-row-trashed {
+    background-color: var(--color-red-50);
+}
+
+.dark .fi-ta-row.student-row-trashed {
+    background-color: var(--color-red-950);
+}

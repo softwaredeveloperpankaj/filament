@@ -7,8 +7,6 @@ use App\Models\Branch;
 use App\Models\BranchClass;
 use App\Models\ClassSection;
 use App\Models\FormTemplate;
-use App\Models\Section as SectionModel;
-use App\Models\Student;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
@@ -49,7 +47,6 @@ class StudentForm
                                         $set('branch_class_id', null);
                                         $set('section_id', null);
                                         $set('form_template_id', null);
-                                        $set('roll_no', null);
                                         $set('academic_year', null);
                                     }),
 
@@ -117,12 +114,6 @@ class StudentForm
                                         ));
 
                                         $set('academic_year', now()->year . '-' . now()->addYear()->format('y'));
-                                        $classSection = ClassSection::find($get('section_id'));
-                                        $set('roll_no', static::previewRollNo(
-                                            (int) $get('form_template_id'),
-                                            (int) $get('branch_class_id'),
-                                            $classSection?->section_id
-                                        ));
                                     }),
 
                                 TextInput::make('academic_year')
@@ -135,7 +126,8 @@ class StudentForm
 
                                 TextInput::make('roll_no')
                                     ->label('Roll Number')
-                                    ->placeholder('Select form template above')
+                                    ->placeholder('Assigned on save')
+                                    ->helperText('A new number is assigned when the student moves to a different roll number group.')
                                     ->readOnly()
                                     ->dehydrated(false),
                             ])
@@ -165,54 +157,5 @@ class StudentForm
                     ->columnSpanFull()
                     ->collapsible(),
             ]);
-    }
-
-    // ─── Roll No Preview ──────────────────────────────────────────────────────
-
-    protected static function previewRollNo(
-        ?int $formTemplateId,
-        ?int $branchClassId,
-        ?int $sectionId
-    ): ?string {
-        if (!$formTemplateId && !$branchClassId) {
-            return null;
-        }
-
-        $template = $formTemplateId ? FormTemplate::find($formTemplateId) : null;
-        $scope    = $template?->rollno_generation_scope;
-
-        switch ($scope) {
-
-            case 'section':
-                if (!$sectionId) return null;
-                $source    = SectionModel::find($sectionId);
-                $startFrom = (int) ($source?->starting_roll_no ?? 1);
-                $count     = Student::withTrashed()
-                    ->where('section_id', $sectionId)
-                    ->whereNotNull('roll_no')
-                    ->count();
-                break;
-
-            case 'branch_class':
-                if (!$branchClassId) return null;
-                $source    = BranchClass::find($branchClassId);
-                $startFrom = (int) ($source?->starting_roll_no ?? 1);
-                $count     = Student::withTrashed()
-                    ->where('branch_class_id', $branchClassId)
-                    ->whereNotNull('roll_no')
-                    ->count();
-                break;
-
-            default:
-                if (!$branchClassId) return null;
-                $startFrom = 1;
-                $count     = Student::withTrashed()
-                    ->where('branch_class_id', $branchClassId)
-                    ->whereNotNull('roll_no')
-                    ->count();
-                break;
-        }
-
-        return (string) ($startFrom + $count);
     }
 }

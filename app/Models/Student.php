@@ -2,15 +2,20 @@
 
 namespace App\Models;
 
+use App\Services\StudentRollNumberAllocator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class Student extends Model
 {
-    use SoftDeletes;
+    use SoftDeletes {
+        restore as protected restoreSoftDeletedStudent;
+    }
+
+    private const ROLL_PLACEMENT = ['branch_id', 'branch_class_id', 'section_id', 'academic_year'];
 
     protected $fillable = [
         'branch_id',
@@ -18,7 +23,6 @@ class Student extends Model
         'section_id',
         'form_template_id',
         'registration_number',
-        'roll_no',
         'admission_date',
         'academic_year',
         'form_data',
@@ -27,6 +31,7 @@ class Student extends Model
 
     protected $casts = [
         'form_data' => 'array',
+        'roll_no' => 'integer',
         'admission_date' => 'datetime',
     ];
 
@@ -72,33 +77,97 @@ class Student extends Model
     }
 
 
-    // ─── Boot / Registration Number Logic ────────────────────────────
+    public function save(array $options = [])
+    {
+        $needsAllocation = ! $this->exists || $this->isDirty(self::ROLL_PLACEMENT) || $this->needsRollOnRestore();
+
+        if (! $needsAllocation) {
+            return parent::save($options);
+        }
+
+        $attributes = $this->getAttributes();
+        $original = $this->getRawOriginal();
+
+        try {
+            return $this->getConnection()->transaction(function () use ($options, $attributes, $original) {
+                if ($this->exists && $this->isDirty(self::ROLL_PLACEMENT)) {
+                    $dirty = $this->getDirty();
+                    $stored = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+                    $this->setRawAttributes($stored->getAttributes(), true);
+                    $this->setRawAttributes(array_replace($this->getAttributes(), $dirty));
+                }
+
+                $saved = parent::save($options);
+
+                if (! $saved) {
+                    $this->setRawAttributes($original, true)->setRawAttributes($attributes);
+                }
+
+                return $saved;
+            });
+        } catch (\Throwable $exception) {
+            $this->setRawAttributes($original, true)->setRawAttributes($attributes);
+
+            throw $exception;
+        }
+    }
+
+    public function restore()
+    {
+        return $this->getConnection()->transaction(function () {
+            $dirty = $this->getDirty();
+            $stored = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! array_key_exists('roll_number_scope', $stored->getAttributes())) {
+                throw ValidationException::withMessages([
+                    'roll_no' => 'Run the student roll-number audit and migration before restoring students.',
+                ]);
+            }
+
+            $this->setRawAttributes($stored->getAttributes(), true);
+            $this->setRawAttributes(array_replace($this->getAttributes(), $dirty));
+
+            try {
+                return $this->restoreSoftDeletedStudent();
+            } catch (\Throwable $exception) {
+                $this->setAttribute($this->getDeletedAtColumn(), $stored->getRawOriginal($this->getDeletedAtColumn()));
+
+                throw $exception;
+            }
+        });
+    }
 
     protected static function booted(): void
     {
         static::creating(function (Student $student) {
             if (empty($student->registration_number)) {
+                $student->getConnection()->table('branches')
+                    ->where('id', $student->branch_id)->lockForUpdate()->value('id');
                 $student->registration_number = static::generateRegistrationNumber($student);
             }
 
-            if (empty($student->roll_no)) {
-                $student->roll_no = static::generateRollNo($student);
-            }
-
-            if (empty($student->admission_date)) {
-                $student->admission_date = now();
-            }            
+            app(StudentRollNumberAllocator::class)->assign($student);
+            $student->admission_date ??= now();
         });
 
         static::updating(function (Student $student) {
-            if ($student->isDirty('registration_number')) {
-                $student->registration_number = $student->getOriginal('registration_number');
+            $student->registration_number = $student->getRawOriginal('registration_number');
+            $student->roll_no = $student->getRawOriginal('roll_no');
+            if ($student->isDirty('roll_number_scope')) {
+                $student->roll_number_scope = $student->getRawOriginal('roll_number_scope');
             }
 
-            if ($student->isDirty('roll_no')) {
-                $student->roll_no = $student->getOriginal('roll_no');
-            }            
+            if ($student->isDirty(self::ROLL_PLACEMENT) || $student->needsRollOnRestore()) {
+                app(StudentRollNumberAllocator::class)->assign($student);
+            }
         });
+    }
+
+    private function needsRollOnRestore(): bool
+    {
+        return $this->isDirty($this->getDeletedAtColumn())
+            && ! $this->trashed()
+            && $this->getRawOriginal('roll_no') === null;
     }
 
     protected static function generateRegistrationNumber(Student $student): string
@@ -107,7 +176,7 @@ class Student extends Model
 
         $serial = $template?->registration_serial;
 
-        return DB::transaction(function () use ($student, $serial) {
+        return $student->getConnection()->transaction(function () use ($student, $serial) {
 
             $last = static::withTrashed()
                 ->where('branch_id', $student->branch_id)
@@ -148,47 +217,6 @@ class Student extends Model
         return "REG{$branchCode}{$year}{$paddedNum}";
     }    
 
-    protected static function generateRollNo(Student $student): int
-    {
-        // Load template (use eager-loaded relation or fetch)
-        $template = $student->formTemplate ?? FormTemplate::find($student->form_template_id);
-
-        $scope = $template?->rollno_generation_scope; // 'section' | 'branch_class' | null
-
-        switch ($scope) {
-
-            case 'section':
-                $source     = Section::find($student->section_id);
-                $startFrom  = (int) ($source?->starting_roll_no ?? 1);
-                $count      = static::withTrashed()
-                                ->where('section_id', $student->section_id)
-                                ->whereNotNull('roll_no')
-                                ->count();
-                break;
-
-            case 'branch_class':
-                $source     = BranchClass::find($student->branch_class_id);
-                $startFrom  = (int) ($source?->starting_roll_no ?? 1);
-                $count      = static::withTrashed()
-                                ->where('branch_class_id', $student->branch_class_id)
-                                ->whereNotNull('roll_no')
-                                ->count();
-                break;
-
-            default:
-                // No scope set — fallback: auto-increment within class from 1
-                $startFrom  = 1;
-                $count      = static::withTrashed()
-                                ->where('branch_class_id', $student->branch_class_id)
-                                ->whereNotNull('roll_no')
-                                ->count();
-                break;
-        }
-
-        return $startFrom + $count;
-    }    
-
-    // ─── ADD THIS MISSING RELATIONSHIP ───
     public function examEntries(): HasMany
     {
         return $this->hasMany(ExamStudentEntry::class, 'student_id');
