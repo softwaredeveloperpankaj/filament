@@ -37,19 +37,27 @@ class SectionForm
                                                 modifyQueryUsing: function (Builder $query): Builder {
                                                     $authUser = Auth::user();
 
-                                                    if (! $authUser?->hasAnyRole(['admin', 'super_admin'])) {
-                                                        return $query->whereKey([]);
+                                                    if ($authUser?->hasRole('super_admin')) {
+                                                        return $query;
                                                     }
-                                                    return $query->where('user_id', $authUser->id);
+
+                                                    if ($authUser?->hasRole('admin')) {
+                                                        return $query->where('id', $authUser->id);
+                                                    }
+
+                                                    // Fallback if neither super_admin nor admin
+                                                    return $query->whereKey([]);
                                                 },
                                             )
                                         ->searchable()
                                         ->preload()
                                         ->required()
                                         ->placeholder('Select a branch'),
+                                        
                                     TextInput::make('name')
                                         ->required()
-                                        ->placeholder('Class name'),
+                                        ->placeholder('Section name'),
+
                                     TextInput::make('starting_roll_no')
                                         ->required()
                                         ->numeric()

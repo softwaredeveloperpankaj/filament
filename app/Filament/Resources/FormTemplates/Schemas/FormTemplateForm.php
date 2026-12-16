@@ -44,11 +44,16 @@ class FormTemplateForm
                                                 titleAttribute: 'name',
                                                 modifyQueryUsing: function (Builder $query): Builder {
                                                     $authUser = Auth::user();
-
-                                                    if (! $authUser?->hasAnyRole(['admin', 'super_admin'])) {
-                                                        return $query->whereKey([]);
+                                                    if ($authUser?->hasRole('super_admin')) {
+                                                        return $query;
                                                     }
-                                                    return $query->where('user_id', $authUser->id);
+
+                                                    if ($authUser?->hasRole('admin')) {
+                                                        // Replace 'user_id' with your actual Branch-to-User column
+                                                        return $query->where('user_id', $authUser->id);
+                                                    }
+
+                                                    return $query->whereKey([]);
                                                 },
                                             )
 

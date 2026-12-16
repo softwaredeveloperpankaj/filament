@@ -72,42 +72,58 @@ class Student extends Model
 
     public function getNameAttribute(): string
     {
-        $name = trim(($this->form_data['student_name'] ?? $this->form_data['name'] ?? ((($this->form_data['first_name'] ?? '') . ' ' . ($this->form_data['last_name'] ?? '')))) ?? '');
-        return $name !== '' ? $name : ($this->registration_number ?? 'Student #' . $this->id);
+        return StudentRollNumberAllocator::name($this->form_data ?? []) ?: ($this->registration_number ?? 'Student #'.$this->id);
     }
-
 
     public function save(array $options = [])
     {
-        $needsAllocation = ! $this->exists || $this->isDirty(self::ROLL_PLACEMENT) || $this->needsRollOnRestore();
-
-        if (! $needsAllocation) {
+        if ($this->exists && ! $this->isDirty([...self::ROLL_PLACEMENT, 'form_template_id', 'form_data', 'deleted_at', 'roll_no', 'roll_number_scope'])) {
             return parent::save($options);
         }
 
-        $attributes = $this->getAttributes();
-        $original = $this->getRawOriginal();
+        return $this->withAllocation(fn () => parent::save($options));
+    }
 
+    public function delete()
+    {
+        return $this->exists ? $this->withAllocation(fn () => parent::delete()) : null;
+    }
+
+    private function withAllocation(callable $write)
+    {
+        $allocator = app(StudentRollNumberAllocator::class);
+        $db = $this->getConnection();
+        $snapshot = clone $this;
         try {
-            return $this->getConnection()->transaction(function () use ($options, $attributes, $original) {
-                if ($this->exists && $this->isDirty(self::ROLL_PLACEMENT)) {
+            return $db->transaction(function () use ($allocator, $db, $write) {
+                $allocator->lock($db, [$this->getRawOriginal('branch_id'), $this->branch_id]);
+                $placements = [];
+                if ($this->exists) {
                     $dirty = $this->getDirty();
                     $stored = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+                    $placements[] = $stored;
                     $this->setRawAttributes($stored->getAttributes(), true);
-                    $this->setRawAttributes(array_replace($this->getAttributes(), $dirty));
+                    $this->setRawAttributes(array_replace($stored->getAttributes(), $dirty));
+                } else {
+                    $this->roll_no = $this->roll_number_scope = null;
                 }
 
-                $saved = parent::save($options);
-
-                if (! $saved) {
-                    $this->setRawAttributes($original, true)->setRawAttributes($attributes);
+                $result = $write();
+                if ($result) {
+                    $placements[] = $this;
+                    $allocator->rebuild($db, $placements);
+                    if ($this->exists) {
+                        $roll = $db->table('students')->where('id', $this->id)->first(['roll_no', 'roll_number_scope']);
+                        $this->forceFill((array) $roll)->syncOriginalAttributes(['roll_no', 'roll_number_scope']);
+                    }
                 }
 
-                return $saved;
+                return $result;
             });
         } catch (\Throwable $exception) {
-            $this->setRawAttributes($original, true)->setRawAttributes($attributes);
-
+            $this->exists = $snapshot->exists;
+            $this->wasRecentlyCreated = $snapshot->wasRecentlyCreated;
+            $this->setRawAttributes($snapshot->getRawOriginal(), true)->setRawAttributes($snapshot->getAttributes());
             throw $exception;
         }
     }
@@ -115,6 +131,7 @@ class Student extends Model
     public function restore()
     {
         return $this->getConnection()->transaction(function () {
+            app(StudentRollNumberAllocator::class)->lock($this->getConnection(), [$this->getRawOriginal('branch_id'), $this->branch_id]);
             $dirty = $this->getDirty();
             $stored = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->firstOrFail();
 
@@ -146,28 +163,19 @@ class Student extends Model
                 $student->registration_number = static::generateRegistrationNumber($student);
             }
 
-            app(StudentRollNumberAllocator::class)->assign($student);
             $student->admission_date ??= now();
         });
 
         static::updating(function (Student $student) {
             $student->registration_number = $student->getRawOriginal('registration_number');
             $student->roll_no = $student->getRawOriginal('roll_no');
-            if ($student->isDirty('roll_number_scope')) {
+            if ($student->isDirty(self::ROLL_PLACEMENT)) {
+                $student->roll_number_scope = null;
+            } elseif ($student->isDirty('roll_number_scope')) {
                 $student->roll_number_scope = $student->getRawOriginal('roll_number_scope');
             }
 
-            if ($student->isDirty(self::ROLL_PLACEMENT) || $student->needsRollOnRestore()) {
-                app(StudentRollNumberAllocator::class)->assign($student);
-            }
         });
-    }
-
-    private function needsRollOnRestore(): bool
-    {
-        return $this->isDirty($this->getDeletedAtColumn())
-            && ! $this->trashed()
-            && $this->getRawOriginal('roll_no') === null;
     }
 
     protected static function generateRegistrationNumber(Student $student): string

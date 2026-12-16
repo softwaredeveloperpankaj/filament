@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\StudentRollNumberAllocator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,6 +24,28 @@ class FormTemplate extends Model
         'rollno_generation_scope',
     ];
 
+    public function save(array $options = [])
+    {
+        if (! $this->exists || ! $this->isDirty('rollno_generation_scope')) {
+            return parent::save($options);
+        }
+
+        $db = $this->getConnection();
+
+        return $db->transaction(function () use ($db, $options) {
+            $allocator = app(StudentRollNumberAllocator::class);
+            $allocator->lock($db, [$this->branch_id]);
+            $saved = parent::save($options);
+            if ($saved) {
+                $placements = $db->table('students')->where('form_template_id', $this->id)
+                    ->lockForUpdate()->get(['branch_id', 'branch_class_id', 'academic_year']);
+                $allocator->rebuild($db, $placements);
+            }
+
+            return $saved;
+        });
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
@@ -42,7 +65,7 @@ class FormTemplate extends Model
     public function activeVersion(): HasOne
     {
         return $this->hasOne(FormTemplateVersion::class)->where('is_active', true)->orderByDesc('version');
-    }    
+    }
 
     public function user(): BelongsTo
     {

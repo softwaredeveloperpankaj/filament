@@ -20,6 +20,7 @@ use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class StudentsTable
@@ -54,11 +55,15 @@ class StudentsTable
                 TextColumn::make('roll_no')
                     ->label('Roll No.')
                     ->placeholder('—')
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query
+                        ->orderByRaw('students.roll_no IS NULL')
+                        ->orderBy($query->getConnection()->raw('CAST(students.roll_no AS SIGNED)'), $direction))
                     ->toggleable(),
 
                 TextColumn::make('form_data.student_name')   // ← adjust to your field_key
                     ->label('Student Name')
                     ->searchable()
+                    ->sortable()
                     ->toggleable(),
 
 
@@ -108,10 +113,10 @@ class StudentsTable
                     DeleteAction::make()
                         ->requiresConfirmation()
                         ->modalHeading(fn (Student $record): string => "Delete {$record->name} (Roll #{$record->roll_no})?")
-                        ->modalDescription('This student’s roll number will be reserved for restore.')
+                        ->modalDescription('Remaining students will be renumbered alphabetically.')
                         ->modalSubmitActionLabel('Delete student'),
                     RestoreAction::make()
-                        ->modalDescription('The student will keep their reserved roll number if one is available.'),
+                        ->modalDescription('The student will rejoin the alphabetical sequence.'),
                     ForceDeleteAction::make()
                         ->modalDescription('Permanently deleting this student also deletes their exam entries and dependent exam records.'),
                 ]),
@@ -140,7 +145,7 @@ class StudentsTable
                     DeleteBulkAction::make()
                         ->requiresConfirmation()
                         ->modalHeading('Delete selected students?')
-                        ->modalDescription('The selected students’ roll numbers will be reserved for restore.')
+                        ->modalDescription('Remaining students will be renumbered alphabetically.')
                         ->modalSubmitActionLabel('Yes, delete selected'),
                 ]),
             ]);

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Students\Concerns;
 
 use App\Models\FormField;
 use App\Models\FormTemplate;
+use App\Services\StudentRollNumberAllocator;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
@@ -22,35 +23,42 @@ use Illuminate\Support\Str;
 
 trait BuildsDynamicFormFields
 {
+    private static function dynamicFormTemplate(?int $templateId): ?FormTemplate
+    {
+        if (! $templateId) {
+            return null;
+        }
+
+        // Defaults and fields share the same template for this Livewire request.
+        $attributes = request()->attributes;
+        $key = "student-form.template.{$templateId}";
+
+        if (! $attributes->has($key)) {
+            $template = FormTemplate::query()
+                ->whereKey($templateId)
+                ->where('is_active', true)
+                ->where('status', 'published')
+                ->whereHas('activeVersion')
+                ->with([
+                    'activeVersion.sections' => fn ($query) => $query->where('is_active', true),
+                    'activeVersion.sections.fields' => fn ($query) => $query->where('is_active', true),
+                    'activeVersion.sections.fields.options',
+                ])
+                ->first();
+
+            $attributes->set($key, $template);
+        }
+
+        return $attributes->get($key);
+    }
+
     /**
      * Returns Filament form components from a FormTemplate's fields.
      * Used inside statePath('form_data') section.
      */
     public static function getDynamicFormComponents(?int $templateId): array
     {
-        if (!$templateId) return [];
-
-        $template = FormTemplate::with([
-            'activeVersion',
-            'activeVersion.sections' => fn ($q) => $q
-                ->where('is_active', 1)
-                ->orderBy('sort_order'),
-
-            'activeVersion.sections.fields' => fn ($q) => $q
-                ->where('is_active', 1)
-                ->orderBy('sort_order'),
-
-            'activeVersion.sections.fields.options' => fn ($q) => $q
-                ->orderBy('sort_order'),
-        ])
-        ->where('id', $templateId)
-        ->where('is_active', 1)
-        ->where('status', 'published')
-        ->whereHas('activeVersion')
-        ->whereHas('activeVersion.sections', fn ($q) => $q->where('is_active', 1))
-        ->whereHas('activeVersion.sections.fields', fn ($q) => $q->where('is_active', 1))
-        ->first();
-
+        $template = static::dynamicFormTemplate($templateId);
         if (! $template || ! $template->activeVersion) {
             return [];
         }
@@ -66,36 +74,36 @@ trait BuildsDynamicFormFields
                 if ($field->type === 'file') {
                     $uploadFields[] = static::makeFileField($field);
                 } else {
-                    $normalFields[] = static::makeFormField($field);
+                    $component = static::makeFormField($field);
+                    if (StudentRollNumberAllocator::isNameField(static::fieldKey($field), $field->label)) {
+                        $component->live(debounce: 400);
+                    }
+                    $normalFields[] = $component;
                 }
             }
 
-            if (! empty($normalFields)) {
-                $sections[] = Section::make($section->title)
+            $groups = [];
+            if ($normalFields) {
+                $groups[] = Grid::make(['default' => 1, 'md' => 2])
                     ->schema($normalFields)
-                    ->columns([
-                        'default' => 1,
-                        'md' => 2,
-                    ])
-                    ->columnSpan([
-                        'default' => 1,
-                        'lg' => ! empty($uploadFields) ? 2 : 3,
-                    ]);
+                    ->columnSpan(['default' => 1, 'lg' => $uploadFields ? 2 : 3]);
             }
 
-            if (! empty($uploadFields)) {
-                $sections[] = Section::make($section->title)
+            if ($uploadFields) {
+                $groups[] = Grid::make(['default' => 1, 'xl' => count($uploadFields) > 1 ? 2 : 1])
                     ->schema($uploadFields)
-                    ->columns([
-                        'default' => 1,
-                        'xl' => count($uploadFields) > 1 ? 2 : 1,
-                    ])
-                    ->columnSpan([
-                        'default' => 1,
-                        'lg' => ! empty($normalFields) ? 1 : 3,
-                    ]);
+                    ->columnSpan(['default' => 1, 'lg' => $normalFields ? 1 : 3]);
             }
-        }        
+
+            if ($groups) {
+                $sections[] = Section::make($section->title)
+                    ->key("student-section-{$section->id}", isInheritable: false)
+                    ->schema($groups)
+                    ->columns(['default' => 1, 'lg' => 3])
+                    ->collapsible()
+                    ->columnSpanFull();
+            }
+        }
 
         return $sections;
     }
@@ -327,25 +335,7 @@ trait BuildsDynamicFormFields
 
     public static function getDynamicFormDefaults(?int $templateId): array
     {
-        if (! $templateId) {
-            return [];
-        }
-
-        $template = FormTemplate::with([
-            'activeVersion',
-            'activeVersion.sections' => fn ($q) => $q
-                ->where('is_active', 1)
-                ->orderBy('sort_order'),
-            'activeVersion.sections.fields' => fn ($q) => $q
-                ->where('is_active', 1)
-                ->orderBy('sort_order'),
-        ])
-            ->where('id', $templateId)
-            ->where('is_active', 1)
-            ->where('status', 'published')
-            ->whereHas('activeVersion')
-            ->first();
-
+        $template = static::dynamicFormTemplate($templateId);
         if (! $template || ! $template->activeVersion) {
             return [];
         }

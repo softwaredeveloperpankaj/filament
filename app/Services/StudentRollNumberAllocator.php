@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\FormTemplate;
 use App\Models\Student;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class StudentRollNumberAllocator
@@ -26,51 +29,188 @@ class StudentRollNumberAllocator
         ], JSON_THROW_ON_ERROR));
     }
 
-    /**
-     * The caller holds the transaction through the student write.
-     */
-    public function assign(Student $student): void
+    private const NAME_FIELDS = [
+        'full' => ['student_name', 'student_full_name', 'full_name'],
+        'first' => ['student_first_name', 'first_name'],
+        'middle' => ['student_middle_name', 'middle_name'],
+        'last' => ['student_last_name', 'last_name', 'surname'],
+        'fallback' => ['name'],
+    ];
+
+    public static function isNameField(string $key, string $label): bool
     {
-        if ($student->exists && $student->roll_no !== null && $student->roll_number_scope === self::scopeKey($student, 'class')) {
-            return;
+        $keys = array_merge(...array_values(self::NAME_FIELDS));
+
+        return in_array($key, $keys, true) || in_array(Str::slug($label, '_'), $keys, true);
+    }
+
+    public static function name(array $data, array $aliases = []): string
+    {
+        $read = static function (string ...$keys) use ($data, $aliases): string {
+            foreach ($keys as $key) {
+                foreach ([$aliases[$key] ?? $key, $key] as $field) {
+                    $value = $data[$field] ?? null;
+                    if (is_string($value) && ($value = trim(preg_replace('/\s+/u', ' ', $value))) !== '') {
+                        return $value;
+                    }
+                }
+            }
+
+            return '';
+        };
+
+        return $read(...self::NAME_FIELDS['full']) ?: implode(' ', array_filter([
+            $read(...self::NAME_FIELDS['first']),
+            $read(...self::NAME_FIELDS['middle']),
+            $read(...self::NAME_FIELDS['last']),
+        ])) ?: $read(...self::NAME_FIELDS['fallback']);
+    }
+
+    private function aliases(Connection $db, array $ids): array
+    {
+        if (! $db->getSchemaBuilder()->hasTable('form_template_versions')) {
+            return [];
         }
 
-        $connection = $student->getConnection();
-        $scope = $connection->table('form_templates')->where('id', $student->form_template_id)
-            ->value('rollno_generation_scope');
-        $key = self::scopeKey($student, $scope);
-        if ($student->exists && $student->roll_number_scope === $key && $student->roll_no !== null) {
-            return;
+        $aliases = [];
+        $templates = FormTemplate::on($db->getName())
+            ->with('activeVersion.sections.fields')->whereKey($ids)->get();
+        foreach ($templates as $template) {
+            foreach ($template->activeVersion?->sections ?? [] as $section) {
+                if (! $section->is_active) {
+                    continue;
+                }
+                foreach ($section->fields as $field) {
+                    if (! $field->is_active) {
+                        continue;
+                    }
+                    $label = Str::slug($field->label, '_');
+                    $aliases[$template->id][$label] = $field->field_key ?: $label;
+                }
+            }
         }
 
-        $bySection = self::usesSection($scope);
-        $start = $connection->table($bySection ? 'sections' : 'branch_classes')
-            ->where('id', $bySection ? $student->section_id : $student->branch_class_id)
-            ->value('starting_roll_no');
+        return $aliases;
+    }
 
-        $connection->table('student_roll_number_counters')->insertOrIgnore([
-            'scope_key' => $key,
-            'next_roll_no' => 1,
-        ]);
-
-        $counter = $connection->table('student_roll_number_counters')->where('scope_key', $key);
-        $next = (int) (clone $counter)->lockForUpdate()->value('next_roll_no');
-
-        if ($next === 1) {
-            $last = $connection->table('students')->where('roll_number_scope', $key)
-                ->orderByDesc('roll_no')->lockForUpdate()->value('roll_no');
-            $next = (int) $last + 1;
+    private function ordered(Connection $db, array $rows): array
+    {
+        $aliases = $this->aliases($db, array_unique(array_column($rows, 'form_template_id')));
+        $collator = class_exists(\Collator::class) ? new \Collator('root') : null;
+        $collator?->setStrength(\Collator::SECONDARY);
+        foreach ($rows as $row) {
+            $name = self::name(json_decode($row->form_data, true) ?: [], $aliases[$row->form_template_id] ?? []);
+            $row->missing = $name === '';
+            $row->sortKey = $collator?->getSortKey($name) ?? mb_strtolower($name);
         }
+        usort($rows, static fn ($a, $b) => ($a->missing <=> $b->missing)
+            ?: strcmp($a->sortKey, $b->sortKey) ?: ($a->id <=> $b->id));
 
-        $next = max($next, (int) $start, 1);
+        return $rows;
+    }
 
-        if ($next > self::MAX_ROLL) {
-            throw ValidationException::withMessages(['roll_no' => 'This roll number sequence has no numbers remaining.']);
+    private function start(Connection $db, object $row): int
+    {
+        $section = self::usesSection($row->rollno_generation_scope);
+
+        return max(1, (int) $db->table($section ? 'sections' : 'branch_classes')
+            ->where('id', $section ? $row->section_id : $row->branch_class_id)->value('starting_roll_no'));
+    }
+
+    private function members(Connection $db, object $placement): Builder
+    {
+        return $db->table('students as s')->leftJoin('form_templates as t', 't.id', '=', 's.form_template_id')
+            ->where('s.branch_id', $placement->branch_id)
+            ->where('s.branch_class_id', $placement->branch_class_id)
+            ->whereRaw('TRIM(s.academic_year) = ?', [trim($placement->academic_year)])
+            ->select('s.id', 's.branch_id', 's.branch_class_id', 's.section_id', 's.academic_year',
+                's.form_template_id', 's.form_data', 's.roll_number_scope', 's.roll_no', 's.deleted_at', 't.rollno_generation_scope');
+    }
+
+    public function previewRollNumber(array $data, ?Student $student = null): ?int
+    {
+        foreach (['branch_id', 'branch_class_id', 'section_id', 'academic_year', 'form_template_id'] as $key) {
+            if (blank($data[$key] ?? null) || ! is_scalar($data[$key])) {
+                return null;
+            }
         }
+        $db = ($student ?? new Student)->getConnection();
+        $candidate = (object) $data;
+        $candidate->id = $student?->id ?? PHP_INT_MAX;
+        $candidate->form_data = json_encode($data['form_data'] ?? [], JSON_THROW_ON_ERROR);
+        $candidate->rollno_generation_scope = $db->table('form_templates')->where('id', $candidate->form_template_id)->value('rollno_generation_scope');
+        $key = self::scopeKey($candidate, $candidate->rollno_generation_scope);
+        $rows = $this->members($db, $candidate)->whereNull('s.deleted_at')->where('s.id', '!=', $candidate->id)
+            ->get()->filter(fn ($row) => self::scopeKey($row, $row->rollno_generation_scope) === $key)->all();
+        $rows[] = $candidate;
 
-        $counter->update(['next_roll_no' => $next + 1]);
-        $student->roll_number_scope = $key;
-        $student->roll_no = $next;
+        return $this->start($db, $candidate) + array_search($candidate, $this->ordered($db, $rows), true);
+    }
+
+    // Branch rows also serialize empty groups and registration generation.
+    public function lock(Connection $db, array $branches): void
+    {
+        $db->table('branches')->whereIn('id', $branches)->orderBy('id')->lockForUpdate()->get(['id']);
+    }
+
+    public function rebuild(Connection $db, array|Collection $placements): void
+    {
+        $classes = [];
+        $affected = [];
+        foreach ($placements as $item) {
+            if ($item instanceof Student) {
+                $scope = $db->table('form_templates')->where('id', $item->form_template_id)->sharedLock()->value('rollno_generation_scope');
+                $affected[self::scopeKey($item, $scope)] = true;
+            }
+        }
+        foreach ($placements as $placement) {
+            $classes[self::scopeKey($placement, 'class')] = $placement;
+        }
+        ksort($classes);
+        foreach ($classes as $placement) {
+            $groups = [];
+            $release = [];
+            $changes = [];
+            foreach ($this->members($db, $placement)->lockForUpdate()->get() as $row) {
+                if ($row->deleted_at !== null) {
+                    if ($row->roll_number_scope !== null) {
+                        $release[] = $row->id;
+                    }
+
+                    continue;
+                }
+                $groups[self::scopeKey($row, $row->rollno_generation_scope)][] = $row;
+            }
+            foreach ($groups as $key => $rows) {
+                if ($affected && ! isset($affected[$key])) {
+                    continue;
+                }
+                $start = $this->start($db, $rows[0]);
+                if ($start + count($rows) - 1 > self::MAX_ROLL) {
+                    throw ValidationException::withMessages(['roll_no' => 'This roll number sequence has no numbers remaining.']);
+                }
+                foreach ($this->ordered($db, $rows) as $offset => $row) {
+                    if ($row->roll_number_scope !== $key || (int) $row->roll_no !== $start + $offset) {
+                        $release[] = $row->id;
+                        $changes[$key][$row->id] = $start + $offset;
+                    }
+                }
+            }
+            // Release all changing slots before swaps, including scope merges.
+            if ($release) {
+                $db->table('students')->whereIntegerInRaw('id', $release)->update(['roll_number_scope' => null]);
+            }
+            foreach ($changes as $key => $numbers) {
+                foreach (array_chunk($numbers, 500, true) as $batch) {
+                    $case = 'CASE id';
+                    foreach ($batch as $id => $number) {
+                        $case .= ' WHEN '.(int) $id.' THEN '.(int) $number;
+                    }
+                    $db->table('students')->whereIntegerInRaw('id', array_keys($batch))
+                        ->update(['roll_number_scope' => $key, 'roll_no' => $db->raw($case.' END')]);
+                }
+            }
+        }
     }
 
     public static function legacyAssignments(Connection $connection): Builder
@@ -89,7 +229,7 @@ class StudentRollNumberAllocator
         $hasStoredScope = $connection->getSchemaBuilder()->hasColumn('students', 'roll_number_scope');
         $query = self::legacyAssignments($connection);
         if ($hasStoredScope) {
-            $query->addSelect('students.roll_number_scope');
+            $query->addSelect('students.roll_number_scope')->whereNull('students.deleted_at');
         }
 
         $seen = [];
@@ -97,12 +237,14 @@ class StudentRollNumberAllocator
             $roll = (string) $student->roll_no;
             if (! preg_match('/^[1-9][0-9]{0,9}$/D', $roll) || (int) $roll > self::MAX_ROLL) {
                 yield "Student {$student->id} has an invalid roll number.";
+
                 continue;
             }
 
             $scope = $student->roll_number_scope ?? self::scopeKey($student, $student->rollno_generation_scope);
             if (isset($seen[$scope][$roll])) {
                 yield "Roll {$roll} is shared by students {$seen[$scope][$roll]} and {$student->id} in the same scope.";
+
                 continue;
             }
 

@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\BranchClass;
 use App\Models\ClassSection;
 use App\Models\FormTemplate;
+use App\Services\StudentRollNumberAllocator;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
@@ -84,16 +85,6 @@ class StudentForm
 
                                 Select::make('form_template_id')
                                     ->label('Form Template')
-                                    // ->options(
-                                    //     fn($get) =>
-                                    //     $get('branch_id')
-                                    //         ? FormTemplate::query()
-                                    //         ->where('branch_id', $get('branch_id'))
-                                    //         ->where('status', 'published')
-                                    //         ->where('is_active', true)
-                                    //         ->pluck('name', 'id')
-                                    //         : []
-                                    // )
                                     ->options(function ($get) {
                                         if (blank($get('section_id')) || blank($get('branch_id'))) {
                                             return [];
@@ -113,22 +104,35 @@ class StudentForm
                                             (int) $state
                                         ));
 
-                                        $set('academic_year', now()->year . '-' . now()->addYear()->format('y'));
+                                        $set('academic_year', $get('academic_year') ?: now()->year . '-' . now()->addYear()->format('y'));
                                     }),
 
                                 TextInput::make('academic_year')
                                     ->label('Academic Year')
                                     ->default(now()->year . '-' . now()->addYear()->format('y'))
                                     ->required()
-                                    ->readOnly()
+                                    ->live(debounce: 400)
                                     ->dehydrated(true)
                                     ->placeholder('20__ - __'),
 
-                                TextInput::make('roll_no')
+                                TextEntry::make('roll_no')
                                     ->label('Roll Number')
                                     ->placeholder('Assigned on save')
-                                    ->helperText('A new number is assigned when the student moves to a different roll number group.')
-                                    ->readOnly()
+                                    ->state(function ($livewire, $record) {
+                                        $data = $livewire->data;
+                                        $user = Auth::user();
+                                        if (!$user || (!$user->hasRole('super_admin') &&
+                                            !Branch::where('user_id', $user->id)->whereKey($data['branch_id'] ?? null)->exists())) {
+                                            return null;
+                                        }
+                                        if ($record && !request()->hasHeader('X-Livewire')) {
+                                            return $record->roll_no;
+                                        }
+
+                                        return app(StudentRollNumberAllocator::class)
+                                            ->previewRollNumber($data, $record);
+                                    })
+                                    ->helperText('Estimated alphabetical position. Final number assigned on save.')
                                     ->dehydrated(false),
                             ])
                             ->columns([

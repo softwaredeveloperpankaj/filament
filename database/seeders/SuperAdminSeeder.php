@@ -24,7 +24,7 @@ class SuperAdminSeeder extends Seeder
 
         // 2. Create or find the Super Admin user account
         $user = User::firstOrCreate(
-            ['email' => 'admin@example.com'], // Unique identifier check
+            ['email' => 'superadmin@example.com'], // Unique identifier check
             [
                 'name' => 'Super Admin',
                 'password' => Hash::make('Admin@123'), // Change to a secure password

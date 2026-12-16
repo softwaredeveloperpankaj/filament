@@ -53,13 +53,20 @@ class FormTemplateExportAction
             ->icon('heroicon-o-document-arrow-down')
             ->color('success')
             ->action(function ($record) {
-                $template = FormTemplate::with([
-                    'sections' => fn ($q) => $q->orderBy('sort_order'),
-                    'sections.fields' => fn ($q) => $q->orderBy('sort_order'),
-                    'sections.fields.options' => fn ($q) => $q->orderBy('sort_order'),
-                ])->findOrFail($record->id);
+                $template = FormTemplate::findOrFail($record->id);
+                // Match the builder's working version. Imports append every exported section.
+                $versionId = $template->versions()
+                    ->orderByDesc('is_active')
+                    ->orderByDesc('version')
+                    ->value('id');
 
-                $sections = $template->sections->map(fn ($section) => [
+                $sections = $template->sections()
+                    ->where('form_template_version_id', $versionId)
+                    ->where('is_active', true)
+                    ->with(['fields' => fn ($query) => $query->where('is_active', true), 'fields.options'])
+                    ->get();
+
+                $sections = $sections->map(fn ($section) => [
                     'title'       => $section->title,
                     'section_key' => $section->section_key,
                     'sort_order'  => $section->sort_order,
