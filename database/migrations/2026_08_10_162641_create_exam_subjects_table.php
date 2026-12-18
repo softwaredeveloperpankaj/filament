@@ -42,11 +42,6 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->unique(
-                ['exam_id', 'subject_id'],
-                'exam_subj_exam_subject_unique'
-            );
-
             $table->index(
                 ['exam_id', 'branch_class_id', 'section_id', 'display_order'],
                 'exam_subj_class_section_order_idx'

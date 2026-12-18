@@ -43,6 +43,9 @@ class ExamForm
                                 TextInput::make('name')->label('Exam Name')->placeholder('e.g. Mid Term, Final Term, Unit Test 1')->required()->maxLength(100)->live(onBlur: true)
                                     ->afterStateUpdated(fn(?string $state, Set $set) => $set('slug', Str::slug($state) . '-' . now()->format('YmdHis'))),
                                 TextInput::make('slug')->label('Slug')->required()->maxLength(120)->unique(ignoreRecord: true),
+                                Select::make('report_type')->label('Report card type')
+                                    ->placeholder('Detect from exam name')
+                                    ->options(['unit' => 'Unit Test', 'half' => 'Half-Yearly', 'annual' => 'Annual', 'other' => 'Standalone exam']),
                                 Select::make('mode')->label('Exam Mode')->options(ExamMode::forFilamentSelect())->required()->default(ExamMode::OFFLINE)->live()
                                     ->afterStateUpdated(fn($state, Set $set) => $set('settings', ['shuffle_questions' => false, 'negative_marking' => 0, 'show_result_immediately' => false, 'available_from' => null, 'available_until' => null])),
                                 Select::make('status')->label('Status')->options(ExamStatus::forFilamentSelect())->default(ExamStatus::DRAFT)->required()

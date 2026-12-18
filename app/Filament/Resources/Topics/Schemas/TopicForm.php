@@ -36,13 +36,15 @@ class TopicForm
                                         ->afterStateUpdated(fn($state, callable $set) => $set('exam_subject_id', null)),
 
 
-                                    Select::make('exam_subject_id')->relationship('examSubject', 'name')
-                                        ->getOptionLabelFromRecordUsing(fn ($record) => "{$record->subject?->name} ({$record->subject?->code})")
-                                        ->searchable()->preload()->required()
+                                    Select::make('exam_subject_id')
+                                        ->relationship('examSubject', 'name')
+                                        ->getOptionLabelFromRecordUsing(
+                                            fn ($record) =>
+                                            "{$record->subject?->name} - ({$record->subject?->code}) - {$record->branchClass?->name} - {$record->section?->name}")
+                                        ->searchable()
+                                        ->preload()
+                                        ->required()
                                         ->disabled(fn(Get $get) => !$get('branch_id') && !Auth::user()?->branch_id),
-
-
-
                                 ]),
                             ])
                             ->collapsible(),

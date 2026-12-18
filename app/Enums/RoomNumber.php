@@ -7,47 +7,37 @@ use Filament\Support\Contracts\HasLabel;
 
 enum RoomNumber: string implements HasLabel, HasColor
 {
-    case A_101 = 'A-101';
-    case A_102 = 'A-102';
-    case A_103 = 'A-103';
-    case A_104 = 'A-104';
-    case A_105 = 'A-105';
-    case B_101 = 'B-101';
-    case B_102 = 'B-102';
-    case B_103 = 'B-103';
-    case B_104 = 'B-104';
-    case B_105 = 'B-105';
-    case HALL_A = 'Hall A';
-    case HALL_B = 'Hall B';
-    case HALL_C = 'Hall C';
-    case LAB_1 = 'Lab 1';
-    case LAB_2 = 'Lab 2';
-    case LAB_3 = 'Lab 3';
-    case LAB_4 = 'Lab 4';
-    case LAB_5 = 'Lab 5';
+    case A_1 = '1';
+    case A_2 = '2';
+    case A_3 = '3';
+    case A_4 = '4';
+    case A_5 = '5';
+    case A_6 = '6';
+    case A_7 = '7';
+    case A_8 = '8';
+    case A_9 = '9';
+    case A_10 = '10';
+    case A_11 = '11';
+    case A_12 = '12';
+    case A_13 = '13';
     case CUSTOM = 'Custom';
 
     public function getLabel(): string
     {
         return match ($this) {
-            self::A_101 => 'A-101',
-            self::A_102 => 'A-102',
-            self::A_103 => 'A-103',
-            self::A_104 => 'A-104',
-            self::A_105 => 'A-105',
-            self::B_101 => 'B-101',
-            self::B_102 => 'B-102',
-            self::B_103 => 'B-103',
-            self::B_104 => 'B-104',
-            self::B_105 => 'B-105',
-            self::HALL_A => 'Hall A',
-            self::HALL_B => 'Hall B',
-            self::HALL_C => 'Hall C',
-            self::LAB_1 => 'Lab 1',
-            self::LAB_2 => 'Lab 2',
-            self::LAB_3 => 'Lab 3',
-            self::LAB_4 => 'Lab 4',
-            self::LAB_5 => 'Lab 5',
+            self::A_1 => 'A-1',
+            self::A_2 => 'A-2',
+            self::A_3 => 'A-3',
+            self::A_4 => 'A-4',
+            self::A_5 => 'A-5',
+            self::A_6 => 'A-6',
+            self::A_7 => 'A-7',
+            self::A_8 => 'A-8',
+            self::A_9 => 'A-9',
+            self::A_10 => 'A-10',
+            self::A_11 => 'A-11',
+            self::A_12 => 'A-12',
+            self::A_13 => 'A-13',
             self::CUSTOM => 'Custom (Enter manually)',
         };
     }
@@ -55,10 +45,9 @@ enum RoomNumber: string implements HasLabel, HasColor
     public function getColor(): string
     {
         return match ($this) {
-            self::A_101, self::A_102, self::A_103, self::A_104, self::A_105 => 'blue',
-            self::B_101, self::B_102, self::B_103, self::B_104, self::B_105 => 'green',
-            self::HALL_A, self::HALL_B, self::HALL_C => 'amber',
-            self::LAB_1, self::LAB_2, self::LAB_3, self::LAB_4, self::LAB_5 => 'purple',
+            self::A_1, self::A_2, self::A_3, self::A_4, self::A_5,
+            self::A_6, self::A_7, self::A_8, self::A_9, self::A_10,
+            self::A_11, self::A_12, self::A_13 => 'amber',
             self::CUSTOM => 'gray',
         };
     }

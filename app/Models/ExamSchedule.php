@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasBranchScope;
-use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -55,18 +54,24 @@ class ExamSchedule extends Model
 
     protected static function booted(): void
     {
-        static::creating(function (ExamSchedule $schedule) {
-            if (empty($schedule->end_time) && $schedule->examSubject) {
+        static::saving(function (ExamSchedule $schedule) {
+            if (! $schedule->isDirty(['exam_id', 'exam_subject_id', 'branch_class_id', 'section_id',
+                'exam_date', 'start_time', 'end_time', 'room_number', 'invigilator_id'])) {
+                return;
+            }
+
+            if ($schedule->isDirty('exam_id')) {
+                $schedule->unsetRelation('exam');
+            }
+            if ($schedule->isDirty('exam_subject_id')) {
+                $schedule->unsetRelation('examSubject');
+            }
+
+            if (! $schedule->exists && ! $schedule->end_time && $schedule->start_time && $schedule->examSubject) {
                 $schedule->end_time = $schedule->start_time->copy()->addMinutes($schedule->examSubject->duration_minutes);
             }
 
             $schedule->validateSchedule();
-        });
-
-        static::saving(function (ExamSchedule $schedule) {
-            if ($schedule->isDirty(['exam_date', 'start_time', 'end_time', 'exam_subject_id', 'exam_id'])) {
-                $schedule->validateSchedule();
-            }
         });
     }
 
@@ -82,131 +87,98 @@ class ExamSchedule extends Model
     public function validateSchedule(): void
     {
         $exam = $this->exam;
-        if (!$exam) {
-            return;
+        if (! $exam) {
+            throw ValidationException::withMessages(['exam_id' => 'Select a valid exam.']);
         }
 
-        $start = $this->normalizeTime($this->start_time);
-        $end = $this->normalizeTime($this->end_time);
-
-        if (!$start || !$end || $start->greaterThanOrEqualTo($end)) {
+        if (! $this->start_time || ! $this->end_time || $this->start_time->format('H:i') >= $this->end_time->format('H:i')) {
             throw ValidationException::withMessages([
                 'start_time' => 'Start time must be before end time.',
                 'end_time' => 'End time must be after the start time.',
             ]);
         }
 
-        if (!$this->exam_date) {
-            throw ValidationException::withMessages([
-                'exam_date' => 'Exam date is required.',
-            ]);
-        }
-
-        $examStart = Carbon::parse($exam->start_date);
-        $examEnd = Carbon::parse($exam->end_date);
-        $scheduleDate = Carbon::parse($this->exam_date);
-
-        if ($scheduleDate->lt($examStart) || $scheduleDate->gt($examEnd)) {
+        if (! $this->exam_date || ! $this->exam_date->betweenIncluded($exam->start_date, $exam->end_date)) {
             throw ValidationException::withMessages([
                 'exam_date' => 'Exam date must be within the exam date range.',
             ]);
         }
 
-        $duplicateQuery = static::query()
-            ->where('exam_id', $this->exam_id)
-            ->where('exam_subject_id', $this->exam_subject_id);
+        if ($errors = $this->scheduleConflicts()) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
 
-        if (!empty($this->id)) {
-            $duplicateQuery->whereKeyNot($this->id);
+    /** @return array<string, string> */
+    public function scheduleConflicts(): array
+    {
+        $exam = $this->exam;
+        $subject = $this->examSubject;
+
+        if (! $exam || ! $subject || (int) $subject->exam_id !== (int) $this->exam_id) {
+            return ['exam_subject_id' => 'Select a subject belonging to this exam.'];
         }
 
-        if ($duplicateQuery->exists()) {
-            throw ValidationException::withMessages([
-                'exam_subject_id' => 'This subject is already scheduled for this exam.',
-            ]);
+        $class = $this->branch_class_id ?? $subject->branch_class_id;
+        $section = $this->section_id ?? $subject->section_id;
+        if (($subject->branch_class_id && (int) $subject->branch_class_id !== (int) $class)
+            || ($subject->section_id && (int) $subject->section_id !== (int) $section)) {
+            return ['exam_subject_id' => 'Select a subject for this class and section.'];
         }
 
-        $conflicts = static::query()
-            ->where('exam_id', $this->exam_id)
-            ->whereDate('exam_date', $this->exam_date)
-            ->when($this->id, fn ($query) => $query->whereKeyNot($this->id))
+        $others = static::query()->when($this->getKey(), fn ($query, $id) => $query->whereKeyNot($id));
+        $duplicate = (clone $others)->where('exam_id', $this->exam_id)
+            ->where(function ($query) use ($subject, $class, $section) {
+                $query->where('exam_subject_id', $subject->id)
+                    ->orWhere(fn ($query) => $query->where('branch_class_id', $class)
+                        ->where('section_id', $section)
+                        ->whereHas('examSubject', fn ($query) => $query->where('subject_id', $subject->subject_id)));
+            })->exists();
+
+        if ($duplicate) {
+            return ['exam_subject_id' => 'This subject is already scheduled for this exam, class and section.'];
+        }
+
+        $schedules = $others->whereDate('exam_date', $this->exam_date)
+            ->whereHas('exam', fn ($query) => $query->where('branch_id', $exam->branch_id))
+            ->with('examSubject')
             ->get();
 
-        foreach ($conflicts as $conflict) {
-            if ($conflict->id === $this->id) {
+        $errors = [];
+        $start = $this->start_time->format('H:i');
+        $end = $this->end_time->format('H:i');
+
+        foreach ($schedules as $other) {
+            $otherStart = $other->start_time->format('H:i');
+            $otherEnd = $other->end_time->format('H:i');
+            if ($start >= $otherEnd || $end <= $otherStart) {
                 continue;
             }
 
-            if ($this->timesOverlap(
-                $this->start_time,
-                $this->end_time,
-                $conflict->start_time,
-                $conflict->end_time,
-            )) {
-                throw ValidationException::withMessages([
-                    'start_time' => 'This time overlaps with another scheduled subject on the same date.',
-                    'end_time' => 'This time overlaps with another scheduled subject on the same date.',
-                ]);
+            $sameGroup = $class && $section
+                && (int) $class === (int) ($other->branch_class_id ?? $other->examSubject?->branch_class_id)
+                && (int) $section === (int) ($other->section_id ?? $other->examSubject?->section_id);
+
+            if ($sameGroup) {
+                $errors['exam_subject_id'] = 'This class and section already has another exam during this time.';
+                continue;
+            }
+
+            $sameRoom = filled($this->room_number) && (string) $this->room_number === (string) $other->room_number;
+            if ($sameRoom && (int) $this->exam_id === (int) $other->exam_id
+                && $start === $otherStart && $end === $otherEnd
+                && (int) $subject->subject_id === (int) $other->examSubject?->subject_id) {
+                continue;
+            }
+
+            if ($sameRoom) {
+                $errors['room_number'] = 'This room is already assigned to another exam during this time.';
+            }
+            if ($this->invigilator_id && (int) $this->invigilator_id === (int) $other->invigilator_id) {
+                $errors['invigilator_id'] = 'This invigilator is already assigned to another exam during this time.';
             }
         }
 
-        // Validate room number - if same date, time, and room, prevent duplicate
-        // But allow same room if different date/time (different schedule)
-        $this->validateRoomNumber();
-    }
-
-    /**
-     * Validate room number to prevent double-booking
-     * Allows same room if date/time is different
-     * Prevents same room on same date/time
-     */
-    protected function validateRoomNumber(): void
-    {
-        if (empty($this->room_number)) {
-            return; // Room number is optional
-        }
-
-        $roomConflicts = static::query()
-            ->where('exam_id', $this->exam_id)
-            ->where('room_number', $this->room_number)
-            ->whereDate('exam_date', $this->exam_date)
-            ->when($this->id, fn ($query) => $query->whereKeyNot($this->id))
-            ->get();
-
-        foreach ($roomConflicts as $conflict) {
-            if ($this->timesOverlap(
-                $this->start_time,
-                $this->end_time,
-                $conflict->start_time,
-                $conflict->end_time,
-            )) {
-                throw ValidationException::withMessages([
-                    'room_number' => "Room {$this->room_number} is already booked for this date and time.",
-                ]);
-            }
-        }
-    }
-
-    protected function normalizeTime($value): ?Carbon
-    {
-        if (empty($value)) {
-            return null;
-        }
-
-        return Carbon::parse($value);
-    }
-
-    protected function timesOverlap($startA, $endA, $startB, $endB): bool
-    {
-        $aStart = $this->normalizeTime($startA);
-        $aEnd = $this->normalizeTime($endA);
-        $bStart = $this->normalizeTime($startB);
-        $bEnd = $this->normalizeTime($endB);
-
-        if (!$aStart || !$aEnd || !$bStart || !$bEnd) {
-            return false;
-        }
-
-        return $aStart->lt($bEnd) && $bStart->lt($aEnd);
+        return $errors;
     }
 }

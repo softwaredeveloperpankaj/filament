@@ -170,13 +170,15 @@ class ExamResultsTable
                         ->color('info'),
 
                     Action::make('print_result')
-                        ->label('Print')
+                        ->visible(fn (ExamResult $record) => in_array($record->status, [ResultStatus::DRAFT, ResultStatus::PUBLISHED]) && auth()->user()->can('view', $record))
+                        ->label('Print report card')
                         ->icon('heroicon-o-printer')
                         ->color('gray')
                         ->url(fn(ExamResult $record) => route('results.show', ['result' => $record]))
                         ->openUrlInNewTab(),
 
                     Action::make('download_result')
+                        ->visible(fn (ExamResult $record) => in_array($record->status, [ResultStatus::DRAFT, ResultStatus::PUBLISHED]) && auth()->user()->can('view', $record))
                         ->label('Download PDF')
                         ->icon('heroicon-o-arrow-down-tray')
                         ->color('success')

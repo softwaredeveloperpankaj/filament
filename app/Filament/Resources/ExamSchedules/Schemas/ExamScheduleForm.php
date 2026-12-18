@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ExamSchedules\Schemas;
 
 use App\Enums\RoomNumber;
+use App\Filament\Resources\ExamSchedules\ExamScheduleResource;
 use App\Models\BranchClass;
 use App\Models\ClassSection;
 use App\Models\Exam;
@@ -18,6 +19,7 @@ use Filament\Forms\Components\TimePicker;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 
@@ -52,141 +54,39 @@ class ExamScheduleForm
         return ((int) $parsed->format('H') * 60) + (int) $parsed->format('i');
     }
 
-    protected static function timesOverlap(
-        mixed $start,
-        mixed $end,
-        mixed $existingStart,
-        mixed $existingEnd
-    ): bool {
-        $startMinutes = self::timeToMinutes($start);
-        $endMinutes = self::timeToMinutes($end);
-        $existingStartMinutes = self::timeToMinutes($existingStart);
-        $existingEndMinutes = self::timeToMinutes($existingEnd);
+    protected static function conflictRule(string $field): Closure
+    {
+        return function (Get $get, ?ExamSchedule $record) use ($field): array {
+            return [
+                function (string $attribute, $value, Closure $fail) use ($get, $record, $field): void {
+                    $data = [];
+                    foreach (['exam_id', 'branch_class_id', 'section_id', 'exam_subject_id',
+                        'exam_date', 'start_time', 'end_time', 'room_number', 'invigilator_id'] as $key) {
+                        $data[$key] = $get($key);
+                        if ($key !== 'invigilator_id' && blank($data[$key])) {
+                            return;
+                        }
+                    }
 
-        if (
-            $startMinutes === null ||
-            $endMinutes === null ||
-            $existingStartMinutes === null ||
-            $existingEndMinutes === null
-        ) {
-            return false;
-        }
+                    $id = $record?->getKey();
+                    $errors = once(function () use ($data, $id) {
+                        $schedule = new ExamSchedule($data);
+                        $schedule->id = $id;
 
-        return $startMinutes < $existingEndMinutes
-            && $existingStartMinutes < $endMinutes;
-    }
+                        return $schedule->scheduleConflicts();
+                    });
 
-    protected static function isSameSharedSitting(
-        ExamSchedule $schedule,
-        int|string|null $subjectId,
-        string $examDate,
-        mixed $startTime,
-        mixed $endTime,
-        mixed $roomNumber
-    ): bool {
-        $existingSubjectId = $schedule->examSubject?->subject_id;
-        $selectedSubject = $subjectId ? ExamSubject::query()->find($subjectId) : null;
-
-        if (! $selectedSubject || ! $existingSubjectId) {
-            return false;
-        }
-
-        return (string) $existingSubjectId === (string) $selectedSubject->subject_id
-            && Carbon::parse($schedule->exam_date)->toDateString() === $examDate
-            && self::timeToMinutes($schedule->start_time) === self::timeToMinutes($startTime)
-            && self::timeToMinutes($schedule->end_time) === self::timeToMinutes($endTime)
-            && (string) $schedule->room_number === (string) $roomNumber;
-    }
-
-    protected static function getScheduleConflictMessage(
-        ?int $examId,
-        ?string $examDate,
-        mixed $startTime,
-        mixed $endTime,
-        int|string|null $branchClassId,
-        int|string|null $sectionId,
-        int|string|null $examSubjectId,
-        mixed $roomNumber,
-        int|string|null $invigilatorId,
-        string $conflictType = 'all',
-        int|string|null $ignoredScheduleId = null
-    ): ?string {
-        if (blank($examId) || blank($examDate) || blank($startTime) || blank($endTime)) {
-            return null;
-        }
-
-        $startMinutes = self::timeToMinutes($startTime);
-        $endMinutes = self::timeToMinutes($endTime);
-
-        if ($startMinutes === null || $endMinutes === null || $endMinutes <= $startMinutes) {
-            return null;
-        }
-
-        $examDate = Carbon::parse($examDate)->toDateString();
-
-        $schedules = ExamSchedule::query()
-            ->with('examSubject.subject')
-            ->where('exam_id', $examId)
-            ->whereDate('exam_date', $examDate)
-            ->when($ignoredScheduleId, fn ($query) => $query->whereKeyNot($ignoredScheduleId))
-            ->get();
-
-        foreach ($schedules as $schedule) {
-            if (blank($schedule->start_time) || blank($schedule->end_time)) {
-                continue;
-            }
-
-            if (! self::timesOverlap($startTime, $endTime, $schedule->start_time, $schedule->end_time)) {
-                continue;
-            }
-
-            $sameSharedSitting = self::isSameSharedSitting(
-                $schedule,
-                $examSubjectId,
-                $examDate,
-                $startTime,
-                $endTime,
-                $roomNumber
-            );
-
-            if ($conflictType === 'class') {
-                $sameClass = (string) ($schedule->branch_class_id ?? $schedule->exam?->branch_class_id)
-                    === (string) $branchClassId;
-
-                $sameSection = (string) ($schedule->section_id ?? $schedule->exam?->section_id)
-                    === (string) $sectionId;
-
-                $sameExamSubject = (string) $schedule->exam_subject_id === (string) $examSubjectId;
-
-                if ($sameClass && $sameSection && ! $sameExamSubject) {
-                    return 'This class and section already has another exam during this time.';
-                }
-            }
-
-            if ($conflictType === 'room') {
-                $sameRoom = (string) $schedule->room_number === (string) $roomNumber;
-
-                if ($sameRoom && ! $sameSharedSitting) {
-                    return 'This room is already assigned to another exam during this time.';
-                }
-            }
-
-            if ($conflictType === 'invigilator') {
-                $sameInvigilator = filled($invigilatorId)
-                    && (string) $schedule->invigilator_id === (string) $invigilatorId;
-
-                if ($sameInvigilator && ! $sameSharedSitting) {
-                    return 'This invigilator is already assigned to another exam during this time.';
-                }
-            }
-        }
-
-        return null;
+                    if (isset($errors[$field])) {
+                        $fail($errors[$field]);
+                    }
+                },
+            ];
+        };
     }
 
     public static function configure(Schema $schema): Schema
     {
-        return $schema->components([
+        return $schema->columns(['default' => 1, 'lg' => 3])->components([
             Section::make('Exam Schedule Information')
                 ->icon('heroicon-o-calendar-days')
                 ->schema([
@@ -201,7 +101,6 @@ class ExamScheduleForm
                             Select::make('exam_id')
                                 ->label('Exam')
                                 ->options(fn () => self::examOptionsQuery(Auth::user()?->branch_id)
-                                    // ->with('branchClass')
                                     ->get()
                                     ->mapWithKeys(fn ($exam) => [
                                         $exam->id => "{$exam->name}",
@@ -231,7 +130,10 @@ class ExamScheduleForm
                                 ->preload()
                                 ->required()
                                 ->live()
-                                ->afterStateUpdated(fn (Set $set) => $set('section_id', null)),
+                                ->afterStateUpdated(function (Set $set) {
+                                    $set('section_id', null);
+                                    $set('exam_subject_id', null);
+                                }),
 
                             Select::make('section_id')
                                 ->label('Section')
@@ -271,6 +173,32 @@ class ExamScheduleForm
                                                 : 'Unknown Subject',
                                         ])
                                         ->all();
+                                })
+                                ->rules(self::conflictRule('exam_subject_id'))
+                                ->disableOptionWhen(function (Get $get, ?ExamSchedule $record, $value): bool {
+                                    $examId = $get('exam_id');
+                                    $classId = $get('branch_class_id');
+                                    $sectionId = $get('section_id');
+                                    $ignoreId = $record?->getKey();
+
+                                    // Load the scheduled options once for the whole dropdown.
+                                    $scheduled = once(function () use ($examId, $classId, $sectionId, $ignoreId) {
+                                        $options = ExamSubject::query()
+                                            ->where('exam_id', $examId)
+                                            ->where('branch_class_id', $classId)
+                                            ->where('section_id', $sectionId);
+
+                                        $subjectIds = (clone $options)
+                                            ->whereHas('schedules', fn ($query) => $query
+                                                ->when($ignoreId, fn ($query) => $query->whereKeyNot($ignoreId)))
+                                            ->select('subject_id');
+
+                                        return $options->whereIn('subject_id', $subjectIds)
+                                            ->pluck('id')
+                                            ->flip();
+                                    });
+
+                                    return $scheduled->has($value);
                                 })
                                 ->searchable()
                                 ->preload()
@@ -321,27 +249,7 @@ class ExamScheduleForm
                                 ->required()
                                 ->live()
                                 ->helperText('Independent exams cannot overlap in the same room.')
-                                ->rules(fn (Get $get): array => [
-                                    function (string $attribute, $value, Closure $fail) use ($get): void {
-                                        $message = self::getScheduleConflictMessage(
-                                            $get('exam_id'),
-                                            $get('exam_date'),
-                                            $get('start_time'),
-                                            $get('end_time'),
-                                            $get('branch_class_id'),
-                                            $get('section_id'),
-                                            $get('exam_subject_id'),
-                                            $value,
-                                            $get('invigilator_id'),
-                                            'room',
-                                            $get('id')
-                                        );
-
-                                        if ($message) {
-                                            $fail($message);
-                                        }
-                                    },
-                                ]),
+                                ->rules(self::conflictRule('room_number')),
 
                             TimePicker::make('start_time')
                                 ->label('Start Time')
@@ -390,27 +298,7 @@ class ExamScheduleForm
                                 ->preload()
                                 ->live()
                                 ->placeholder('Select invigilator')
-                                ->rules(fn (Get $get): array => [
-                                    function (string $attribute, $value, Closure $fail) use ($get): void {
-                                        $message = self::getScheduleConflictMessage(
-                                            $get('exam_id'),
-                                            $get('exam_date'),
-                                            $get('start_time'),
-                                            $get('end_time'),
-                                            $get('branch_class_id'),
-                                            $get('section_id'),
-                                            $get('exam_subject_id'),
-                                            $get('room_number'),
-                                            $value,
-                                            'invigilator',
-                                            $get('id')
-                                        );
-
-                                        if ($message) {
-                                            $fail($message);
-                                        }
-                                    },
-                                ]),
+                                ->rules(self::conflictRule('invigilator_id')),
 
                             Textarea::make('instructions')
                                 ->label('Subject-Specific Instructions')
@@ -419,7 +307,25 @@ class ExamScheduleForm
                         ])
                         ->collapsible(),
                 ])
-                ->columnSpanFull()
+                ->columnSpan(['default' => 1, 'lg' => 2])
+                ->collapsible(),
+
+            Section::make('Saved Schedules')
+                ->icon('heroicon-o-clock')
+                ->description('Latest 20 schedules, newest first.')
+                ->visible(fn (): bool => ExamScheduleResource::canViewAny())
+                ->schema([
+                    View::make('filament.exam-schedules.saved-schedules')
+                        ->viewData(fn (): array => [
+                            'schedules' => ExamScheduleResource::getEloquentQuery()
+                                ->whereIn('exam_id', self::examOptionsQuery(Auth::user()?->branch_id)->select('id'))
+                                ->with(['examSubject.branchClass', 'examSubject.section'])
+                                ->latest()
+                                ->orderByDesc('id')
+                                ->limit(20)
+                                ->get(),
+                        ]),
+                ])
                 ->collapsible(),
         ]);
     }

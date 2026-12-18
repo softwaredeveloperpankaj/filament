@@ -21,6 +21,7 @@ class Exam extends Model
         'branch_id',
         'name',
         'slug',
+        'report_type',
         'mode',
         'academic_year_id',
         'start_date',

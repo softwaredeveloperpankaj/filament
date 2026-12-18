@@ -24,18 +24,32 @@
         .status-fail { color: #dc2626; font-weight: bold; }
         .signatures { width: 100%; margin-top: 40px; }
         .signatures td { text-align: center; width: 33.33%; padding-top: 30px; border-top: 1px dashed #94a3b8; font-size: 12px; font-weight: bold; }
+        @page { size: A4 portrait; margin: 12mm; }
+        .tools { text-align: center; margin: 0 auto 16px; }
+        .tools button, .tools a { font: inherit; background: #1e293b; color: white; padding: 8px 16px; border: none; text-decoration: none; cursor: pointer; }
+        table.cumulative { table-layout: fixed; margin-bottom: 8px; }
+        table.cumulative th, table.cumulative td { font-size: 10px; padding: 6px 2px; overflow-wrap: anywhere; word-wrap: break-word; }
+        thead { display: table-header-group; }
+        tr, .signatures, .summary-box { page-break-inside: avoid; }
         @media print {
+            .tools { display: none; }
             body { padding: 0; }
             .card { border: none; }
         }
     </style>
 </head>
 <body>
+    @empty($pdf)
+        <div class="tools">
+            <button onclick="window.print()">Print report card</button>
+            <a href="{{ route('results.download', $result) }}">Download PDF</a>
+        </div>
+    @endempty
     <div class="card">
         <div class="header">
             <h1>{{ $result->exam?->branch?->name ?? 'INSTITUTE OF LEARNING' }}</h1>
-            <h2>{{ $result->exam?->branchClass?->name }} — Academic Year {{ $result->exam?->academicYear?->name }}</h2>
-            <h3>ACADEMIC PERFORMANCE REPORT CARD</h3>
+            <h2>{{ $result->student?->class?->name }} — Academic Year {{ $result->exam?->academicYear?->name }}</h2>
+            <h3>{{ $card['title'] ?? 'Academic Performance' }} Report Card{{ $result->status === \App\Enums\ResultStatus::DRAFT ? ' (Draft)' : '' }}</h3>
             <div>{{ $result->exam?->name }}</div>
         </div>
 
@@ -46,10 +60,48 @@
             </tr>
             <tr>
                 <td><strong>Reg. Number:</strong> {{ $result->student?->registration_number }}</td>
-                <td><strong>Section:</strong> {{ $result->entry?->section?->name ?? $result->exam?->section?->name ?? '—' }}</td>
+                <td><strong>Section:</strong> {{ $result->entry?->section?->name ?? '—' }}</td>
             </tr>
         </table>
 
+        @if ($card)
+            @foreach (array_chunk($card['headers'], 6, true) as $headers)
+                <table class="marks-table cumulative">
+                    <thead>
+                        <tr>
+                            <th style="width: 19%">Subject</th>
+                            @foreach ($headers as $header)
+                                <th>{{ $header }}</th>
+                            @endforeach
+                            <th style="width: 13%">Total</th>
+                            <th style="width: 10%">%</th>
+                            <th style="width: 7%">Grade</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($card['rows'] as $row)
+                            <tr>
+                                <td class="subject-name">{{ $row['name'] }}</td>
+                                @foreach ($headers as $index => $header)
+                                    <td>{{ $row['cells'][$index] }}</td>
+                                @endforeach
+                                <td>{{ $row['total'] }}</td>
+                                <td>{{ $row['percentage'] }}</td>
+                                <td><strong>{{ $row['grade'] }}</strong></td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="{{ count($headers) + 4 }}">No scores available</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            @endforeach
+            <p><small>Scores shown as earned / possible. AB = absent (zero), EX = exempt, — = unavailable, * = ungraded. Totals include graded scores across all columns and tables.</small></p>
+            <div class="summary-box">
+                <strong>Grand total</strong> {{ $card['overall']['total'] }} &nbsp; | &nbsp;
+                <strong>Percentage</strong> {{ $card['overall']['percentage'] }} &nbsp; | &nbsp;
+                <strong>Grade</strong> {{ $card['overall']['grade'] }}
+            </div>
+        @else
         <table class="marks-table">
             <thead>
                 <tr>
@@ -102,6 +154,7 @@
             </table>
         </div>
 
+        @endif
         <table class="signatures">
             <tr>
                 <td>Class Teacher</td>

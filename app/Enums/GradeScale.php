@@ -91,7 +91,7 @@ enum GradeScale: string implements HasLabel, HasColor
     public static function fromPercentage(float $percentage): self
     {
         return collect(self::cases())
-            ->filter(fn ($g) => $percentage >= $g->minPercentage() && $percentage <= $g->maxPercentage())
+            ->filter(fn ($g) => $percentage >= $g->minPercentage() && $percentage <= 100)
             ->first() ?? self::F;
     }
 }
